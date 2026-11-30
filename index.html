@@ -369,8 +369,6 @@ body.tabs .hsec>.sh>.handle{display:none}
 
   <div class="riders" id="riders" role="group" aria-label="Choose skater"></div>
 
-  <div class="strip" id="strip"></div>
-  <div class="ladder" id="ladder" aria-hidden="true"></div>
   <div id="homeSum" class="group" hidden></div>
 
   <section class="hsec" data-sec="goals" data-sortitem="sec" data-key="goals">
@@ -411,6 +409,8 @@ body.tabs .hsec>.sh>.handle{display:none}
     <div id="shoes" class="group"></div>
   </section>
 
+  <div class="strip" id="strip"></div>
+  <div class="ladder" id="ladder" aria-hidden="true"></div>
   <button class="btn ghost" data-act="arrange" style="width:100%">Arrange home page</button>
   <button class="btn ghost" data-act="view-toggle" id="viewToggle" style="width:100%">Switch to tabs</button>
   <p class="note" id="footnote"></p>
@@ -453,13 +453,13 @@ const obstaclesOf=id=>{const l=state.locations.find(x=>x.id===id);return Array.i
 const fullName=t=>t.stance&&t.stance!=='Regular'&&!t.name.toLowerCase().startsWith(t.stance.toLowerCase())?t.stance+' '+t.name.charAt(0).toLowerCase()+t.name.slice(1):t.name;
 
 let state={riders:{a:{name:'Skater 1'},b:{name:'Skater 2'}},tricks:[],goals:[],locations:[],runs:[],boards:[],shoes:[],runDefs:[],comps:[]};
-const APP_VERSION='1 Dec 2026 · slim rows';
+const APP_VERSION='1 Dec 2026 · stats at the bottom';
 let sheetOnClose=null;
 const GRIP='<svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="2" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="2" cy="14" r="1.6"/><circle cx="8" cy="14" r="1.6"/></g></svg>';
 const SECTIONS=[['goals','Goals'],['locations','Locations'],['tricks','Tricks'],['runs','Runs'],['comps','Competitions'],['decks','Decks'],['shoes','Shoes']];
 let layout=null;try{const l=JSON.parse(localStorage.getItem('skate-layout')||'null');if(Array.isArray(l))layout=l}catch(e){}
 function sectionOrder(){const known=SECTIONS.map(x=>x[0]);const o=(layout||[]).filter(k=>known.includes(k));known.forEach((k,i)=>{if(o.includes(k))return;const prev=known.slice(0,i).reverse().find(p=>o.includes(p));o.splice(prev?o.indexOf(prev)+1:0,0,k)});return o}
-function applyLayout(){const app=document.getElementById('app'),anchor=app.querySelector('[data-act="arrange"]');sectionOrder().forEach(k=>{const el=app.querySelector(`section[data-sec="${k}"]`);if(el)app.insertBefore(el,anchor)})}
+function applyLayout(){const app=document.getElementById('app'),anchor=document.getElementById('strip');sectionOrder().forEach(k=>{const el=app.querySelector(`section[data-sec="${k}"]`);if(el)app.insertBefore(el,anchor)})}
 function setLayout(o,save){layout=o;try{localStorage.setItem('skate-layout',JSON.stringify(o))}catch(e){}applyLayout();if(save&&store.db)store.db.doc('app/layout').set({order:o}).catch(saveErr)}
 function arrangeSheet(){
   let o=sectionOrder();const label=k=>SECTIONS.find(x=>x[0]===k)[1];
