@@ -189,6 +189,11 @@ h2{font-family:var(--display);font-weight:400;font-size:20px;margin:0}
 .rgh{margin:0;font-family:var(--display);font-weight:400;font-size:18px}
 .round{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg)}
 .round.final{border-color:var(--locked)}
+.round.best{border-color:var(--wax)}
+.ri.batt{flex-wrap:wrap;row-gap:8px}
+.ri.batt .n{flex:1 1 calc(100% - 44px)}
+.ri.batt .bscore{margin-left:auto}
+.batt .bscore{width:64px;flex:none;font:inherit;font-size:16px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:6px 8px}
 .round .rhead{display:flex;align-items:center;gap:8px}
 .round .rname{flex:1;min-width:0;font:inherit;font-family:var(--display);font-size:18px;border:0;border-bottom:1px dashed var(--line);background:transparent;color:var(--ink);padding:2px 0;border-radius:0}
 .round .rmround{align-self:flex-start;font-size:13px;color:var(--muted)}
@@ -1333,14 +1338,15 @@ function newComp(){
   store.put('comps',id,data);
   let n=0;const open=()=>{if(state.comps.some(c=>c.id===id))compSheet(id,true);else if(++n<40)setTimeout(open,50)};open();
 }
-function compSheet(id,isNew){
+function compSheet(id,isNew,keep){
   const c=state.comps.find(x=>x.id===id);if(!c)return;
-  const d={color:okColour(c.color),name:c.name||'',date:c.date||'',locId:c.locId||'',rounds:JSON.parse(JSON.stringify(c.rounds||[])),places:{a:'',b:'',...(c.places||{})}};
+  const d=keep||{color:okColour(c.color),name:c.name||'',date:c.date||'',locId:c.locId||'',rounds:JSON.parse(JSON.stringify(c.rounds||[])),places:{a:'',b:'',...(c.places||{})}};
   let timer=null,confirmDel=false,armed=null;
   const flush=()=>{clearTimeout(timer);timer=null;const cur=state.comps.find(x=>x.id===id)||c;const {id:_,...r}=cur;store.put('comps',id,{...r,...JSON.parse(JSON.stringify(d)),updated:Date.now()})};
   const save=()=>{clearTimeout(timer);timer=setTimeout(flush,400)};
-  const back=()=>compSheet(id);
+  const back=()=>compSheet(id,false,d);
   const rname=k=>state.riders[k]?.name||'Skater';
+  const avatar=k=>{const rr=state.riders[k]||{};return `<span class="av av-${esc(k)} mini">${rr.photo?`<img src="${esc(rr.photo)}" alt="">`:esc(((rr.name||'?').trim()[0]||'?').toUpperCase())}</span>`};
   openSheet(`<h2>${isNew?'New competition':'Competition'}</h2>
     <div class="field"><label class="lbl" for="cname">Name</label><input id="cname" value="${esc(d.name)}" placeholder="e.g. Westside Jam 2026" autocomplete="off"></div>
     ${colourField(d.color,'data-ccol')}
@@ -1351,7 +1357,20 @@ function compSheet(id,isNew){
     <button class="btn" id="cdone">Done</button>
     <button class="btn danger" id="cdel">Delete competition</button>`,s=>{
     const draw=()=>{
+      const bestHtml=(rd,i)=>{
+        const at=rd.attempts||[];const seen={a:0,b:0};
+        return `<div class="round best">
+          <div class="rhead"><input class="rname" data-ri="${i}" value="${esc(rd.name)}" aria-label="Round name"><span class="lbl">${at.length} attempt${at.length===1?'':'s'}</span></div>
+          ${at.length?at.map((a,j)=>{const n=++seen[a.rider];return `<div class="ri batt">${avatar(a.rider)}<span class="n">${esc(rname(a.rider))} · ${esc(a.name)}<span class="m">${esc([a.obstacle?'on '+a.obstacle:'','Attempt '+n].filter(Boolean).join(' · '))}</span></span>
+            <input class="bscore" data-bi="${i}" data-bj="${j}" inputmode="decimal" value="${esc(a.score||'')}" placeholder="Score" aria-label="Judges' score">
+            <button class="mk ok" data-bi="${i}" data-bj="${j}" data-bv="land" aria-pressed="${a.res==='land'}" aria-label="Landed">✓</button>
+            <button class="mk no" data-bi="${i}" data-bj="${j}" data-bv="miss" aria-pressed="${a.res==='miss'}" aria-label="Missed">✕</button>
+            <button class="rm" data-brm="${i}" data-bj="${j}" aria-label="Remove attempt">✕</button></div>`}).join(''):'<span class="note">No tricks yet. Pick one from the trick list at this skatepark.</span>'}
+          <div class="row">${['a','b'].map(k=>`<button class="btn ghost sm" data-addbest="${i}" data-k="${k}">+ Trick for ${esc(rname(k))}</button>`).join('')}</div>
+          <button class="linkbtn rmround" data-rmr="${i}">${armed===i?'Tap again to remove':'Remove best trick round'}</button>
+        </div>`};
       const roundHtml=(rd,i)=>{
+        if(rd.kind==='best')return bestHtml(rd,i);
         const tries=state.runs.filter(r=>r.compId===id&&r.roundId===rd.id).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
         const seen={a:0,b:0};
         return `<div class="round ${rd.kind==='final'?'final':''}">
@@ -1362,7 +1381,7 @@ function compSheet(id,isNew){
         </div>`};
       const block=(kind,title,addId,addLabel)=>{const list=d.rounds.map((rd,i)=>[rd,i]).filter(([rd])=>(rd.kind||'heat')===kind);
         return `<div class="rgroup"><div class="sh"><h3 class="rgh">${title}</h3><span class="lbl">${list.length}</span></div>${list.map(([rd,i])=>roundHtml(rd,i)).join('')||`<span class="note">No ${title.toLowerCase()} yet.</span>`}<button class="btn ghost" id="${addId}" style="width:100%">${addLabel}</button></div>`};
-      s.querySelector('#crounds').innerHTML=block('heat','Heats','caddheat','+ Add a heat')+block('final','Finals','caddfinal','+ Add a final');
+      s.querySelector('#crounds').innerHTML=block('heat','Heats','caddheat','+ Add a heat')+block('final','Finals','caddfinal','+ Add a final')+block('best','Best trick','caddbest','+ Add a best trick round');
     };
     draw();
     s.querySelector('#cname').addEventListener('input',e=>{d.name=e.target.value;save()});
@@ -1371,10 +1390,17 @@ function compSheet(id,isNew){
     s.querySelector('#cloc').addEventListener('change',e=>{d.locId=e.target.value;save()});
     ['a','b'].forEach(k=>s.querySelector('#cp'+k).addEventListener('input',e=>{d.places[k]=e.target.value.trim();save()}));
     s.querySelector('#crounds').addEventListener('input',e=>{const el=e.target.closest('.rname');if(!el)return;d.rounds[+el.dataset.ri].name=el.value;save()});
-    const addRound=kind=>{const n=d.rounds.filter(r=>r.kind===kind).length+1;d.rounds.push({id:uid(),kind,name:kind==='final'?(n===1?'Final':'Final '+n):'Heat '+n});armed=null;draw();save()};
+    const addRound=kind=>{const n=d.rounds.filter(r=>r.kind===kind).length+1;d.rounds.push({id:uid(),kind,name:kind==='final'?(n===1?'Final':'Final '+n):kind==='best'?(n===1?'Best trick':'Best trick '+n):'Heat '+n,...(kind==='best'?{attempts:[]}:{})});armed=null;draw();save()};
+    s.querySelector('#crounds').addEventListener('change',e=>{const el=e.target.closest('.bscore');if(!el)return;const a=d.rounds[+el.dataset.bi]?.attempts?.[+el.dataset.bj];if(a){a.score=el.value.trim();save()}});
     s.querySelector('#crounds').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
       if(b.id==='caddheat'){addRound('heat');return}
       if(b.id==='caddfinal'){addRound('final');return}
+      if(b.id==='caddbest'){addRound('best');return}
+      if(b.dataset.bv){const a=d.rounds[+b.dataset.bi]?.attempts?.[+b.dataset.bj];if(!a)return;const was=a.res;a.res=a.res===b.dataset.bv?'':b.dataset.bv;draw();save();
+        if(a.tid&&(was==='land')!==(a.res==='land')){if(a.res==='land'&&promoteTrick(a.tid,d.date||today()))toast(`${a.name} moved to Landed`);setTimeout(()=>bumpLands(goalFor(a.tid),a.res==='land'?1:-1),0)}return}
+      if(b.dataset.brm!==undefined){const rd=d.rounds[+b.dataset.brm];const a=rd?.attempts?.[+b.dataset.bj];if(!a)return;if(a.res==='land')bumpLands(goalFor(a.tid),-1);rd.attempts.splice(+b.dataset.bj,1);draw();save();return}
+      if(b.dataset.addbest!==undefined){if(timer)flush();const rd=d.rounds[+b.dataset.addbest];if(!rd)return;
+        bestTrickPicker(b.dataset.k,d.locId,t=>{(rd.attempts=rd.attempts||[]).push({id:uid(),rider:t.rider,tid:t.id,name:fullName(t),obstacle:t.obstacle||'',res:'',score:'',at:nowLocal()});flush();back();toast(`${fullName(t)} added to ${rd.name}`)},back);return}
       if(b.dataset.ctry){if(timer)flush();runSheet(b.dataset.ctry,null,back);return}
       if(b.dataset.addrun){if(timer)flush();compRunPicker(id,b.dataset.addrun,b.dataset.k,d.locId);return}
       if(b.dataset.rmr!==undefined){const i=+b.dataset.rmr;if(armed!==i){armed=i;draw();return}
@@ -1387,6 +1413,22 @@ function compSheet(id,isNew){
       store.del('comps',id);closeSheet();toast('Competition deleted')};
   });
   sheetOnClose=()=>{if(timer)flush()};
+}
+function bestTrickPicker(rider,locId,onPick,onBack){
+  let loc=locId||sortedLocs()[0]?.id||'';const who=esc(state.riders[rider]?.name||'Skater');
+  openSheet(`<h2>Best trick for ${who}</h2>
+    <div class="field"><label class="lbl" for="bpl">Skatepark</label><select id="bpl">${sortedLocs().map(l=>`<option value="${esc(l.id)}" ${l.id===loc?'selected':''}>${esc(l.name)}</option>`).join('')||'<option value="">No locations yet</option>'}</select></div>
+    <div id="bplist" class="group"></div>
+    <button class="btn ghost" id="bpback">Back</button>`,s=>{
+    const draw=()=>{const list=loc?tricksAt(loc,rider):[];let lastObs=null;
+      s.querySelector('#bplist').innerHTML=list.length?list.map(t=>{const mine=state.tricks.some(x=>x.rider===rider&&trickKey(x)===trickKey(t));const head=t.obstacle!==lastObs?`<span class="lbl">${esc(t.obstacle||'No obstacle')}</span>`:'';lastObs=t.obstacle;
+        return head+`<button class="ltr" data-bp="${esc(t.id)}"><span class="n">${esc(fullName(t))}<span class="m">${esc([t.cat,mine?'':'new for '+(state.riders[rider]?.name||'')].filter(Boolean).join(' · '))}</span></span><span class="lbl">Pick ›</span></button>`}).join('')
+        :`<div class="empty">${loc?'No tricks at '+esc(locName(loc))+' yet. Add some in the Tricks section first.':'Add a location first.'}</div>`};
+    draw();
+    s.querySelector('#bpl').addEventListener('change',e=>{loc=e.target.value;draw()});
+    s.querySelector('#bplist').addEventListener('click',e=>{const b=e.target.closest('[data-bp]');if(!b)return;const src=state.tricks.find(x=>x.id===b.dataset.bp);if(src)onPick(trickFor(rider,src))});
+    s.querySelector('#bpback').onclick=onBack;
+  });
 }
 function compRunPicker(compId,roundId,rider,locId){
   const c=state.comps.find(x=>x.id===compId);const rd=c&&(c.rounds||[]).find(x=>x.id===roundId);
