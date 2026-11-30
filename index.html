@@ -453,6 +453,7 @@ const obstaclesOf=id=>{const l=state.locations.find(x=>x.id===id);return Array.i
 const fullName=t=>t.stance&&t.stance!=='Regular'&&!t.name.toLowerCase().startsWith(t.stance.toLowerCase())?t.stance+' '+t.name.charAt(0).toLowerCase()+t.name.slice(1):t.name;
 
 let state={riders:{a:{name:'Skater 1'},b:{name:'Skater 2'}},tricks:[],goals:[],locations:[],runs:[],boards:[],shoes:[],runDefs:[],comps:[]};
+const APP_VERSION='1 Dec 2026 · slim rows';
 let sheetOnClose=null;
 const GRIP='<svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="2" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="2" cy="14" r="1.6"/><circle cx="8" cy="14" r="1.6"/></g></svg>';
 const SECTIONS=[['goals','Goals'],['locations','Locations'],['tricks','Tricks'],['runs','Runs'],['comps','Competitions'],['decks','Decks'],['shoes','Shoes']];
@@ -728,7 +729,7 @@ function render(){
     :`<div class="empty">No locations yet. Add a skatepark or spot, then pick it on any trick or run.<br><button class="btn" data-act="add-loc">Add a location</button></div>`;
 
   applyView();
-  $('#footnote').textContent=store.mode==='db'?'Synced through your family login, so it matches on every phone and laptop. Tap the selected skater for names, photos, backups and sign out.':'';
+  $('#footnote').textContent=(store.mode==='db'?'Synced through your family login, so it matches on every phone and laptop. Tap the selected skater for names, photos, backups and sign out. ':'')+'App version '+APP_VERSION+'.';
 }
 function trickRow(t){
   const i=SIDX[t.status]??0;
