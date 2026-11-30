@@ -605,11 +605,12 @@ function render(){
   const runs=state.runs.filter(r=>r.rider===R).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
   const groups=runGroups(R);
   $('#runCount').textContent=groups.length?`${groups.length} run${groups.length===1?'':'s'} · ${runs.length} tr${runs.length===1?'y':'ies'}`:'';
-  $('#runs').innerHTML=runs.length?groups.map(runGroupRow).join('')+`<button class="btn ghost" data-act="new-run" style="width:100%">+ New run</button>`:`<div class="empty">No runs yet for ${name}.<br>Build a run from their tricks, then tick each one landed or missed.<br><button class="btn" data-act="new-run">Start a run</button></div>`;
+  const showG=ui.allRuns?groups:groups.slice(0,3);
+  $('#runs').innerHTML=runs.length?showG.map(runGroupRow).join('')+`<div class="row"><button class="btn ghost" data-act="new-run" style="flex:1">+ New run</button>${groups.length>3?`<button class="btn ghost" data-act="toggle-runs" style="flex:1">${ui.allRuns?'Show fewer':`Show all ${groups.length}`}</button>`:''}</div>`:`<div class="empty">No runs yet for ${name}.<br>Build a run from their tricks, then tick each one landed or missed.<br><button class="btn" data-act="new-run">Start a run</button></div>`;
 
   const comps=state.comps.slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
   $('#compCount').textContent=comps.length?`${comps.length} comp${comps.length===1?'':'s'}`:'';
-  $('#comps').innerHTML=comps.length?comps.map(compRow).join('')+`<button class="btn ghost" data-act="add-comp" style="width:100%">+ Add a competition</button>`
+  $('#comps').innerHTML=comps.length?(ui.allComps?comps:comps.slice(0,3)).map(compRow).join('')+`<div class="row"><button class="btn ghost" data-act="add-comp" style="flex:1">+ Add a competition</button>${comps.length>3?`<button class="btn ghost" data-act="toggle-comps" style="flex:1">${ui.allComps?'Show fewer':`Show all ${comps.length}`}</button>`:''}</div>`
     :`<div class="gearempty"><span>No competitions yet.</span><button class="btn ghost sm" data-act="add-comp">+ Add</button></div>`;
 
   const gProg=goals.filter(goalInProgress).length;
@@ -1005,6 +1006,8 @@ document.addEventListener('click',e=>{
   if(b.dataset.gprog){toggleGoalProgress(b.dataset.gprog);return}
   if(b.dataset.gl){bumpLands(state.goals.find(x=>x.id===b.dataset.gl),+b.dataset.d);render();return}
   if(b.dataset.gedit){goalSheet(b.dataset.gedit);return}
+  if(b.dataset.act==='toggle-runs'){ui.allRuns=!ui.allRuns;render();if(!ui.allRuns)document.getElementById('runs').scrollIntoView({block:'nearest'});return}
+  if(b.dataset.act==='toggle-comps'){ui.allComps=!ui.allComps;render();if(!ui.allComps)document.getElementById('comps').scrollIntoView({block:'nearest'});return}
   if(b.dataset.act==='toggle-tricks'){ui.allTricks=!ui.allTricks;render();if(!ui.allTricks)document.getElementById('tricks').scrollIntoView({block:'nearest'});return}
   if(b.dataset.act==='add-trick'){trickSheet();return}
   if(b.dataset.act==='add-goal'){goalSheet();return}
