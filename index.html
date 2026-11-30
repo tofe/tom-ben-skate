@@ -138,6 +138,7 @@ h2{font-family:var(--display);font-weight:400;font-size:20px;margin:0}
 .goal{display:flex;gap:12px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
 .goal .chk{flex:none;width:28px;height:28px;border-radius:8px;border:2px solid var(--rider);background:transparent;display:grid;place-items:center;color:#fff;padding:0}
 .goal.done .chk{background:var(--rider)}
+.goal.hiddengoal{opacity:.7;border-style:dashed}
 .goal.inprog{border-left:5px solid var(--wax)}
 .tinted{background:color-mix(in srgb,var(--gc) 18%,var(--surface))!important;border-color:color-mix(in srgb,var(--gc) 55%,var(--line))!important}
 .gear.cur.tinted{border-left-color:var(--rider)!important}
@@ -619,10 +620,14 @@ function render(){
     :`<div class="gearempty"><span>No competitions yet.</span><button class="btn ghost sm" data-act="add-comp">+ Add</button></div>`;
 
   const gProg=goals.filter(goalInProgress).length;
-  $('#goalCount').textContent=goals.length?`${gProg?gProg+' in progress · ':''}${gDone} of ${goals.length} done`:'';
+  const gHid=goals.filter(g=>g.hidden).length;
+  $('#goalCount').textContent=goals.length?`${gProg?gProg+' in progress · ':''}${gDone} of ${goals.length} done${gHid?' · '+gHid+' hidden':''}`:'';
   const ord=x=>typeof x.order==='number'?x.order:1e9;
   const gs=goals.slice().sort((a,b)=>(ord(a)-ord(b))||(a.done-b.done)||((a.due||'9')<(b.due||'9')?-1:1));
-  $('#goals').innerHTML=gs.length?gs.map(goalRow).join('')+`<button class="btn ghost" data-act="add-goal" style="width:100%">+ Add a goal</button>`:`<div class="empty">No goals for ${name} yet.<br>Try “Land a kickflip by the holidays” or “Drop in on the big bowl”.<br><button class="btn" data-act="add-goal">Set a goal</button></div>`;
+  const visG=gs.filter(g=>!g.hidden),hidG=gs.filter(g=>g.hidden);
+  $('#goals').innerHTML=gs.length?visG.map(goalRow).join('')+(visG.length?'':'<div class="empty" style="padding:12px">All goals are hidden.</div>')
+    +`<div class="row"><button class="btn ghost" data-act="add-goal" style="flex:1">+ Add a goal</button>${hidG.length?`<button class="btn ghost" data-act="toggle-hidden-goals" style="flex:1">${ui.showHiddenGoals?'Hide hidden':`Show ${hidG.length} hidden`}</button>`:''}</div>`
+    +(hidG.length&&ui.showHiddenGoals?hidG.map(goalRow).join(''):''):`<div class="empty">No goals for ${name} yet.<br>Try “Land a kickflip by the holidays” or “Drop in on the big bowl”.<br><button class="btn" data-act="add-goal">Set a goal</button></div>`;
 
   const locs=sortedLocs();
   const boards=state.boards.filter(b=>b.rider===R).sort((a,b)=>(!!b.current-!!a.current)||String(b.firstSkated||'').localeCompare(String(a.firstSkated||'')));
@@ -711,6 +716,9 @@ function goalRow(g){
   else if(g.due){const d=daysTo(g.due);when=d<0?`<span class="late">${-d} day${d===-1?'':'s'} past ${fmtDate(g.due)}</span>`:d===0?'Due today':`By ${fmtDate(g.due)} · ${d} day${d===1?'':'s'} left`}
   const ip=goalInProgress(g);
   const gc=/^#[0-9a-f]{6}$/i.test(g.color||'')?g.color:'';
+  if(g.hidden)return `<div class="goal hiddengoal ${g.done?'done':''} ${gc?'tinted':''}" ${gc?`style="--gc:${gc}"`:''}>
+    <div class="t"><div class="gt">${esc(goalLabel(g))}</div>${when?`<div class="gm">${when}</div>`:''}</div>
+    <button class="x" data-gunhide="${esc(g.id)}">Show</button><button class="x" data-gedit="${g.id}">Edit</button></div>`;
   return `<div class="goal ${g.done?'done':''} ${ip?'inprog':''} ${gc?'tinted':''}" ${gc?`style="--gc:${gc}"`:''} data-sortitem="goal" data-key="${esc(g.id)}">
     <button class="chk" data-done="${g.id}" aria-label="${g.done?'Mark not done':'Mark done'}">${g.done?'✓':''}</button>
     <div class="t"><div class="gt">${esc(goalLabel(g))}</div>${when?`<div class="gm">${when}</div>`:''}${landCounter(g)}</div>
@@ -900,6 +908,7 @@ function goalSheet(id){
     <div class="field"><label class="lbl" for="gdue">Target date (optional)</label><input id="gdue" type="date" value="${esc(g?.due||'')}"></div>
     ${g&&!g.done?`<label class="goalrow"><input type="checkbox" id="gip" ${goalInProgress(g)?'checked':''}><span><b>In progress</b><span class="note">Shows a yellow In progress tag on the home page.</span></span></label>`:''}
     <div class="field"><span class="lbl">Colour</span>${swatches(colour,'data-gc')}</div>
+    ${g?`<label class="goalrow"><input type="checkbox" id="ghide" ${g.hidden?'checked':''}><span><b>Hide from the home page</b><span class="note">Find it again under Show hidden at the bottom of Goals.</span></span></label>`:''}
     <div class="row"><button class="btn" id="save">${g?'Save':'Add goal'}</button><button class="btn ghost" id="cancel">Cancel</button></div>
     ${g?'<button class="btn danger" id="del">Delete goal</button>':''}`,s=>{
     s.querySelector('.swatches').onclick=e=>{const b=e.target.closest('[data-gc]');if(!b)return;colour=b.dataset.gc;s.querySelectorAll('[data-gc]').forEach(x=>x.setAttribute('aria-checked',x.dataset.gc===colour))};
@@ -907,7 +916,7 @@ function goalSheet(id){
     s.querySelector('#save').onclick=()=>{
       const text=g&&g.trickId?goalLabel(g):s.querySelector('#gtext').value.trim();if(!text){s.querySelector('#gtext').focus();return}
       const base=g?(({id:_,...r})=>r)(g):{rider:ui.rider,done:false,created:Date.now()};
-      const gip=s.querySelector('#gip');const prog=gip?{progress:gip.checked}:{};
+      const gip=s.querySelector('#gip');const prog=gip?{progress:gip.checked}:{};const gh=s.querySelector('#ghide');if(gh){prog.hidden=gh.checked;if(gh.checked&&!g.hidden)setTimeout(()=>toast('Goal hidden. Find it under Show hidden.'),50)}
       store.put('goals',g?g.id:uid(),{...base,...prog,text,due:s.querySelector('#gdue').value||'',color:colour});
       closeSheet();
     };
@@ -1009,6 +1018,8 @@ document.addEventListener('click',e=>{
   if(b.dataset.edit){editTrick(b.dataset.edit);return}
   if(b.dataset.done){toggleGoal(b.dataset.done);return}
   if(b.dataset.gprog){toggleGoalProgress(b.dataset.gprog);return}
+  if(b.dataset.gunhide){const g=state.goals.find(x=>x.id===b.dataset.gunhide);if(g){const {id,...r}=g;store.put('goals',id,{...r,hidden:false});toast('Goal is back on the home page')}return}
+  if(b.dataset.act==='toggle-hidden-goals'){ui.showHiddenGoals=!ui.showHiddenGoals;render();return}
   if(b.dataset.gl){bumpLands(state.goals.find(x=>x.id===b.dataset.gl),+b.dataset.d);render();return}
   if(b.dataset.gedit){goalSheet(b.dataset.gedit);return}
   if(b.dataset.act==='toggle-runs'){ui.allRuns=!ui.allRuns;render();if(!ui.allRuns)document.getElementById('runs').scrollIntoView({block:'nearest'});return}
