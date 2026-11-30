@@ -614,7 +614,7 @@ function render(){
   const showG=ui.allRuns?groups:groups.slice(0,3);
   $('#runs').innerHTML=runs.length?showG.map(runGroupRow).join('')+`<div class="row"><button class="btn ghost" data-act="new-run" style="flex:1">+ New run</button>${groups.length>3?`<button class="btn ghost" data-act="toggle-runs" style="flex:1">${ui.allRuns?'Show fewer':`Show all ${groups.length}`}</button>`:''}</div>`:`<div class="empty">No runs yet for ${name}.<br>Build a run from their tricks, then tick each one landed or missed.<br><button class="btn" data-act="new-run">Start a run</button></div>`;
 
-  const comps=state.comps.slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  const comps=state.comps.filter(c=>!compHasAnyone(c)||compHas(c,R)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
   $('#compCount').textContent=comps.length?`${comps.length} comp${comps.length===1?'':'s'}`:'';
   $('#comps').innerHTML=comps.length?(ui.allComps?comps:comps.slice(0,3)).map(compRow).join('')+`<div class="row"><button class="btn ghost" data-act="add-comp" style="flex:1">+ Add a competition</button>${comps.length>3?`<button class="btn ghost" data-act="toggle-comps" style="flex:1">${ui.allComps?'Show fewer':`Show all ${comps.length}`}</button>`:''}</div>`
     :`<div class="gearempty"><span>No competitions yet.</span><button class="btn ghost sm" data-act="add-comp">+ Add</button></div>`;
@@ -1337,6 +1337,9 @@ function defSheet(latest,back){
   });
 }
 /* ---------- competitions ---------- */
+// a skater "competed" if they have a run, a best trick attempt or a result in it
+function compHas(c,k){return state.runs.some(r=>r.compId===c.id&&r.rider===k)||(c.rounds||[]).some(rd=>(rd.attempts||[]).some(a=>a.rider===k))||!!String((c.places||{})[k]||'').trim()}
+function compHasAnyone(c){return compHas(c,'a')||compHas(c,'b')}
 function compLabel(r){if(!r.compId)return'';const c=state.comps.find(x=>x.id===r.compId);if(!c)return'';const rd=(c.rounds||[]).find(x=>x.id===r.roundId);return c.name+(rd?' '+rd.name:'')}
 function compRow(c){
   const runs=state.runs.filter(r=>r.compId===c.id);const R=ui.rider;const place=(c.places||{})[R];
