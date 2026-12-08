@@ -321,6 +321,11 @@ body.tabs .hsec>.sh>.handle{display:none}
 .note{font-size:14px;color:var(--muted)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 24px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:600;z-index:40;font-size:15px}
 /* slim rows on the home page */
+.tview{margin-bottom:2px}
+.landbar{justify-content:space-between;align-items:center;flex-wrap:nowrap}
+.landrow{display:flex;align-items:center;gap:8px}
+.landrow .ldate{flex:none;width:46px;font-family:var(--label);font-weight:700;font-size:13px;color:var(--muted);text-align:right;line-height:1.15}
+.landrow .trick{flex:1;min-width:0}
 #tricks .trick,#app .runrow,#locs .loc{padding:8px 10px 8px 12px;gap:10px;border-radius:12px}
 #tricks .trick .tn,#app .runrow .tn,#locs .loc .ln{font-size:15px;line-height:1.25}
 #tricks .trick .tn,#app .runrow .tn{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -383,6 +388,7 @@ body.tabs .hsec>.sh>.handle{display:none}
 
   <section class="hsec" data-sec="tricks" data-sortitem="sec" data-key="tricks">
     <div class="sh" style="align-items:center"><h2>Tricks</h2><span class="lbl" id="trickCount"></span><button class="handle" data-drag aria-label="Drag to move Tricks"><svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="2" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="2" cy="14" r="1.6"/><circle cx="8" cy="14" r="1.6"/></g></svg></button></div>
+    <div class="seg tview" id="tview" role="group" aria-label="How to list tricks"><button data-tv="stage">By stage</button><button data-tv="landed">Landed by date</button></div>
     <div class="filters" id="locfilters" aria-label="Filter by location"></div>
     <div class="filters" id="filters"></div>
     <div id="tricks"></div>
@@ -453,7 +459,7 @@ const obstaclesOf=id=>{const l=state.locations.find(x=>x.id===id);return Array.i
 const fullName=t=>t.stance&&t.stance!=='Regular'&&!t.name.toLowerCase().startsWith(t.stance.toLowerCase())?t.stance+' '+t.name.charAt(0).toLowerCase()+t.name.slice(1):t.name;
 
 let state={riders:{a:{name:'Skater 1'},b:{name:'Skater 2'}},tricks:[],goals:[],locations:[],runs:[],boards:[],shoes:[],runDefs:[],comps:[]};
-const APP_VERSION='1 Dec 2026 · stats at the bottom';
+const APP_VERSION='8 Dec 2026 · landed by date';
 let sheetOnClose=null;
 const GRIP='<svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="2" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="2" cy="14" r="1.6"/><circle cx="8" cy="14" r="1.6"/></g></svg>';
 const SECTIONS=[['goals','Goals'],['locations','Locations'],['tricks','Tricks'],['runs','Runs'],['comps','Competitions'],['decks','Decks'],['shoes','Shoes']];
@@ -476,8 +482,8 @@ function arrangeSheet(){
 }
 let pendingLocDel=null;
 let ui={rider:'a',filter:'all',loc:'all',view:'tabs',tab:'home'};
-try{const s=JSON.parse(localStorage.getItem('skate-ui')||'{}');if(s.rider)ui.rider=s.rider;if(s.loc)ui.loc=s.loc;if(s.view)ui.view=s.view;if(s.tab)ui.tab=s.tab;}catch(e){}
-const saveUI=()=>{try{localStorage.setItem('skate-ui',JSON.stringify({rider:ui.rider,loc:ui.loc,view:ui.view,tab:ui.tab}))}catch(e){}};
+try{const s=JSON.parse(localStorage.getItem('skate-ui')||'{}');if(s.rider)ui.rider=s.rider;if(s.loc)ui.loc=s.loc;if(s.view)ui.view=s.view;if(s.tab)ui.tab=s.tab;if(s.tview)ui.tview=s.tview;if(s.landOld)ui.landOld=true;}catch(e){}
+const saveUI=()=>{try{localStorage.setItem('skate-ui',JSON.stringify({rider:ui.rider,loc:ui.loc,view:ui.view,tab:ui.tab,tview:ui.tview,landOld:!!ui.landOld}))}catch(e){}};
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -658,12 +664,26 @@ function render(){
   $('#locfilters').innerHTML=[['all','All spots',mine.length],...sortedLocs().filter(l=>!l.hidden||l.id===ui.loc).map(l=>[l.id,l.name,lcount(l.id)])].map(([k,l,n])=>`<button class="chip lchip" data-lf="${esc(k)}" aria-pressed="${ui.loc===k}">${esc(l)} <small>${n}</small></button>`).join('');
   const shown=mine.filter(t=>(ui.filter==='all'||t.cat===ui.filter)&&(ui.loc==='all'||t.locId===ui.loc));
   $('#trickCount').textContent=mine.length?`${mine.length} on the list`:'';
+  document.querySelectorAll('#tview [data-tv]').forEach(b=>b.setAttribute('aria-pressed',(ui.tview||'stage')===b.dataset.tv));$('#tview').hidden=!mine.length;
 
   const name=esc(state.riders[R]?.name||'this skater');
   if(!mine.length){
     $('#tricks').innerHTML=`<div class="empty">No tricks yet for ${name}.<br>Pick from the trick list or add your own.<br><button class="btn" data-act="add-trick">Add tricks</button></div>`;
   }else if(!shown.length){
     $('#tricks').innerHTML=`<div class="empty">Nothing ${ui.filter!=='all'?'in '+esc(ui.filter)+' ':''}${ui.loc!=='all'?'at '+esc(locName(ui.loc))+' ':''}yet.<br><button class="btn" data-act="add-trick">Add tricks</button></div>`;
+  }else if(ui.tview==='landed'){
+    // every landed or locked-in trick, sorted by the day it was first landed
+    const landed=shown.filter(t=>SIDX[t.status]>=2);
+    const dated=landed.filter(t=>t.landedAt).sort((a,b)=>String(a.landedAt).localeCompare(String(b.landedAt))*(ui.landOld?1:-1)||fullName(a).localeCompare(fullName(b)));
+    const undated=landed.filter(t=>!t.landedAt);
+    const groups=[];dated.forEach(t=>{const d=new Date(t.landedAt+'T12:00:00');const k=isNaN(d)?'?':d.toLocaleDateString(undefined,{month:'long',year:'numeric'});const g=groups[groups.length-1];if(g&&g.k===k)g.list.push(t);else groups.push({k,list:[t]})});
+    if(undated.length)groups.push({k:'Date not set',list:undated});
+    const landedRow=t=>`<div class="landrow"><span class="ldate">${t.landedAt?esc(fmtDate(t.landedAt)):'–'}</span>${trickRow(t)}</div>`;
+    $('#tricks').innerHTML=landed.length
+      ?`<div class="row landbar"><span class="lbl">${landed.length} trick${landed.length===1?'':'s'} landed</span><button class="linkbtn" data-act="land-order">${ui.landOld?'Oldest first ↑':'Newest first ↓'}</button></div>`
+        +groups.map(g=>`<div class="group"><h3><span class="tag s-landed">${esc(g.k)}</span><span class="lbl">${g.list.length}</span></h3>${g.list.map(landedRow).join('')}</div>`).join('')
+        +(undated.length?'<p class="note" style="margin:0">Open a trick and set its First landed date to place it in the list.</p>':'')
+      :`<div class="empty">Nothing landed ${ui.filter!=='all'?'in '+esc(ui.filter)+' ':''}${ui.loc!=='all'?'at '+esc(locName(ui.loc))+' ':''}yet.</div>`;
   }else{
     const order=['working','landed','locked','wish'];
     const LIMIT=3;let left=ui.allTricks?Infinity:LIMIT;
@@ -1090,6 +1110,8 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||b.closest('#sheetHost'))return;
   if(b.dataset.r){if(b.dataset.r===ui.rider){namesSheet();return}ui.rider=b.dataset.r;saveUI();render();return}
   if(b.dataset.f){ui.filter=b.dataset.f;render();return}
+  if(b.dataset.tv){ui.tview=b.dataset.tv;saveUI();render();return}
+  if(b.dataset.act==='land-order'){ui.landOld=!ui.landOld;saveUI();render();return}
   if(b.dataset.lf){ui.loc=b.dataset.lf;saveUI();if(ui.loc!=='all'){ui.lastLoc=ui.loc;ui.lastObs=''}render();return}
   if(b.dataset.up){levelUp(b.dataset.up);return}
   if(b.dataset.edit){editTrick(b.dataset.edit);return}
