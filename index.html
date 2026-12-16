@@ -382,8 +382,13 @@ body.tabs .hsec>.sh>.handle{display:none}
   </section>
 
   <section class="hsec" data-sec="locations" data-sortitem="sec" data-key="locations">
-    <div class="sh"><h2>Locations</h2><span class="lbl" id="locCount"></span><button class="handle" data-drag aria-label="Drag to move Locations"><svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="2" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="2" cy="14" r="1.6"/><circle cx="8" cy="14" r="1.6"/></g></svg></button></div>
+    <div class="sh"><h2>Skateparks</h2><span class="lbl" id="locCount"></span><button class="handle" data-drag aria-label="Drag to move Skateparks"><svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="2" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="2" cy="14" r="1.6"/><circle cx="8" cy="14" r="1.6"/></g></svg></button></div>
     <div id="locs" class="group"></div>
+  </section>
+
+  <section class="hsec" data-sec="streets" data-sortitem="sec" data-key="streets">
+    <div class="sh"><h2>Street spots</h2><span class="lbl" id="streetCount"></span><button class="handle" data-drag aria-label="Drag to move Street spots"><svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="2" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="2" cy="14" r="1.6"/><circle cx="8" cy="14" r="1.6"/></g></svg></button></div>
+    <div id="streets" class="group"></div>
   </section>
 
   <section class="hsec" data-sec="tricks" data-sortitem="sec" data-key="tricks">
@@ -454,15 +459,16 @@ const oldLocIds=t=>Array.isArray(t.locIds)?t.locIds:(t.locId?[t.locId]:[]);
 const spotsOf=t=>Array.isArray(t.spots)?t.spots:oldLocIds(t).map(id=>({locId:id,obstacle:''}));
 const locIdsOf=t=>t.locId?[t.locId]:[];
 const placed=t=>!!(t.locId&&state.locations.some(l=>l.id===t.locId)&&t.obstacle);
+const isStreet=l=>l&&l.kind==='street';
 const locName=id=>state.locations.find(l=>l.id===id)?.name||'';
 const obstaclesOf=id=>{const l=state.locations.find(x=>x.id===id);return Array.isArray(l?.obstacles)?l.obstacles:[]};
 const fullName=t=>t.stance&&t.stance!=='Regular'&&!t.name.toLowerCase().startsWith(t.stance.toLowerCase())?t.stance+' '+t.name.charAt(0).toLowerCase()+t.name.slice(1):t.name;
 
 let state={riders:{a:{name:'Skater 1'},b:{name:'Skater 2'}},tricks:[],goals:[],locations:[],runs:[],boards:[],shoes:[],runDefs:[],comps:[]};
-const APP_VERSION='8 Dec 2026 · landed by date';
+const APP_VERSION='17 Dec 2026 · street spots';
 let sheetOnClose=null;
 const GRIP='<svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="2" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="2" cy="14" r="1.6"/><circle cx="8" cy="14" r="1.6"/></g></svg>';
-const SECTIONS=[['goals','Goals'],['locations','Locations'],['tricks','Tricks'],['runs','Runs'],['comps','Competitions'],['decks','Decks'],['shoes','Shoes']];
+const SECTIONS=[['goals','Goals'],['locations','Skateparks'],['streets','Street spots'],['tricks','Tricks'],['runs','Runs'],['comps','Competitions'],['decks','Decks'],['shoes','Shoes']];
 let layout=null;try{const l=JSON.parse(localStorage.getItem('skate-layout')||'null');if(Array.isArray(l))layout=l}catch(e){}
 function sectionOrder(){const known=SECTIONS.map(x=>x[0]);const o=(layout||[]).filter(k=>known.includes(k));known.forEach((k,i)=>{if(o.includes(k))return;const prev=known.slice(0,i).reverse().find(p=>o.includes(p));o.splice(prev?o.indexOf(prev)+1:0,0,k)});return o}
 function applyLayout(){const app=document.getElementById('app'),anchor=document.getElementById('strip');sectionOrder().forEach(k=>{const el=app.querySelector(`section[data-sec="${k}"]`);if(el)app.insertBefore(el,anchor)})}
@@ -610,7 +616,7 @@ async function importData(file){
 /* ---------- render ---------- */
 let drag=null,renderWaiting=false;
 /* ---------- tabs view (switch back to the single page any time) ---------- */
-const TAB_SECTIONS={home:['goals'],tricks:['tricks'],runs:['runs'],comps:['comps'],more:['locations','decks','shoes']};
+const TAB_SECTIONS={home:['goals'],tricks:['tricks'],runs:['runs'],comps:['comps'],more:['locations','streets','decks','shoes']};
 function applyView(){
   const tabs=ui.view==='tabs',app=document.getElementById('app');
   document.body.classList.toggle('tabs',tabs);
@@ -738,15 +744,18 @@ function render(){
     rowHtml:x=>gearRow('shoe',x,shoeTitle(x),[x.size?'Size '+x.size:'',x.cost?money(x.cost):'',x.firstSkated?'from '+fmtDate(x.firstSkated)+' '+new Date(x.firstSkated).getFullYear():''],false),
     empty:`No skate shoes saved for ${name} yet.`});
 
-  const visLocs=locs.filter(l=>!l.hidden),hidLocs=locs.filter(l=>l.hidden);
-  $('#locCount').textContent=locs.length?`${visLocs.length} spot${visLocs.length===1?'':'s'}${hidLocs.length?` · ${hidLocs.length} hidden`:''}`:'';
   const locRow=l=>{const nt=state.tricks.filter(t=>t.locId===l.id).length,nr=state.runs.filter(r=>r.locId===l.id).length;const no=obstaclesOf(l.id).length;const armed=pendingLocDel===l.id;
-    return `<div class="loc ${l.hidden?'hiddenloc':''}${tintCls(l.color)}"${tintAttr(l.color)} ${l.hidden?'':`data-sortitem="loc" data-key="${esc(l.id)}"`}>${l.hidden?'':`<button class="handle" data-drag aria-label="Drag to move ${esc(l.name)}">${GRIP}</button>`}<button class="ln locopen" data-loc="${esc(l.id)}">${esc(l.name)}<span class="lc">${nt} trick${nt===1?'':'s'} · ${nr} run${nr===1?'':'s'} · ${no} obstacle${no===1?'':'s'} ›</span></button>
+    const counts=`${nt} trick${nt===1?'':'s'} · ${nr} run${nr===1?'':'s'} · ${no} obstacle${no===1?'':'s'} ›`;
+    return `<div class="loc ${l.hidden?'hiddenloc':''}${tintCls(l.color)}"${tintAttr(l.color)} ${l.hidden?'':`data-sortitem="loc" data-key="${esc(l.id)}"`}>${l.hidden?'':`<button class="handle" data-drag aria-label="Drag to move ${esc(l.name)}">${GRIP}</button>`}<button class="ln locopen" data-loc="${esc(l.id)}">${esc(l.name)}${isStreet(l)&&l.address?`<span class="lc">${esc(l.address)}</span>`:''}<span class="lc">${counts}</span></button>
       <button class="x" data-lhide="${esc(l.id)}">${l.hidden?'Show':'Hide'}</button>${l.hidden?`<button class="x ${armed?'armed':''}" data-ldel="${esc(l.id)}">${armed?'Tap to delete':'Delete'}</button>`:''}</div>`};
-  $('#locs').innerHTML=locs.length?(visLocs.map(locRow).join('')||'<div class="empty" style="padding:12px">All spots are hidden.</div>')
-    +`<div class="row"><button class="btn ghost" data-act="add-loc" style="flex:1">+ Add a location</button>${hidLocs.length?`<button class="btn ghost" data-act="toggle-hidden" style="flex:1">${ui.showHidden?'Hide hidden':`Show ${hidLocs.length} hidden`}</button>`:''}</div>`
-    +(hidLocs.length&&ui.showHidden?hidLocs.map(locRow).join(''):'')
-    :`<div class="empty">No locations yet. Add a skatepark or spot, then pick it on any trick or run.<br><button class="btn" data-act="add-loc">Add a location</button></div>`;
+  const placeList=(list,o)=>{const vis=list.filter(l=>!l.hidden),hid=list.filter(l=>l.hidden);
+    $(o.count).textContent=list.length?`${vis.length} ${vis.length===1?o.one:o.many}${hid.length?` · ${hid.length} hidden`:''}`:'';
+    $(o.box).innerHTML=list.length?(vis.map(locRow).join('')||`<div class="empty" style="padding:12px">All ${o.many} are hidden.</div>`)
+      +`<div class="row"><button class="btn ghost" data-act="${o.add}" style="flex:1">${o.addLabel}</button>${hid.length?`<button class="btn ghost" data-act="${o.toggle}" style="flex:1">${ui[o.flag]?'Hide hidden':`Show ${hid.length} hidden`}</button>`:''}</div>`
+      +(hid.length&&ui[o.flag]?hid.map(locRow).join(''):'')
+      :`<div class="gearempty"><span>${o.empty}</span><button class="btn ghost sm" data-act="${o.add}">+ Add</button></div>`};
+  placeList(locs.filter(l=>!isStreet(l)),{box:'#locs',count:'#locCount',one:'park',many:'parks',add:'add-loc',addLabel:'+ Add a skatepark',toggle:'toggle-hidden',flag:'showHidden',empty:'No skateparks yet.'});
+  placeList(locs.filter(isStreet),{box:'#streets',count:'#streetCount',one:'spot',many:'spots',add:'add-street',addLabel:'+ Add a street spot',toggle:'toggle-hidden-streets',flag:'showHiddenStreets',empty:'No street spots yet.'});
 
   applyView();
   $('#footnote').textContent=(store.mode==='db'?'Synced through your family login, so it matches on every phone and laptop. Tap the selected skater for names, photos, backups and sign out. ':'')+'App version '+APP_VERSION+'.';
@@ -1139,6 +1148,8 @@ document.addEventListener('click',e=>{
   if(b.dataset.shoe){shoeSheet(b.dataset.shoe);return}
   if(b.dataset.board){boardSheet(b.dataset.board);return}
   if(b.dataset.act==='add-loc'){addLocSheet();return}
+  if(b.dataset.act==='add-street'){addLocSheet(null,'street');return}
+  if(b.dataset.act==='toggle-hidden-streets'){ui.showHiddenStreets=!ui.showHiddenStreets;render();return}
   if(b.dataset.ldel){delLoc(b.dataset.ldel);return}
   if(b.dataset.lhide){const l=state.locations.find(x=>x.id===b.dataset.lhide);if(l){const {id,...r}=l;const h=!l.hidden;store.put('locations',id,{...r,hidden:h});toast(h?`${l.name} hidden. Find it under Show hidden spots.`:`${l.name} is back on the home page`)}return}
   if(b.dataset.act==='arrange'){arrangeSheet();return}
@@ -1167,7 +1178,9 @@ function locSheet(id){
       ${rs.length?`<span class="lbl">Runs</span>`+rs.map(r=>{const sc=runScore(r);return `<button class="ltr" data-run="${esc(r.id)}"><span class="n">${esc(r.name||'Run')}<span class="m">${esc(fmtDT(r.at))}</span></span><span class="lbl" style="color:var(--ink)">${sc.land}/${sc.total} landed</span></button>`}).join(''):''}`;
   };
   const body=(ui.rider==='b'?['b','a']:['a','b']).map(part).join('');
+  const mapUrl=a=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(a);
   openSheet(`<h2>${esc(l.name)}</h2>
+    ${isStreet(l)?`<div class="field"><label class="lbl" for="laddr">Address</label><div class="row"><input id="laddr" value="${esc(l.address||'')}" placeholder="Add the street address" autocomplete="street-address" style="flex:1;min-width:0"><a class="btn ghost" id="lmap" href="${esc(mapUrl(l.address||l.name))}" target="_blank" rel="noopener" style="flex:none;text-decoration:none" ${l.address?'':'hidden'}>Map ›</a></div></div>`:''}
     ${colourField(l.color,'data-lcol')}
     <div class="field"><div class="sh"><label class="lbl" for="lobsIn">Obstacles here</label><button class="linkbtn" id="lobsEdit" hidden>Edit</button></div><span class="note" id="lobsHint">Tap an obstacle to add tricks on it.</span><div class="lib" id="lobs"></div>
       <div class="confirmbox" id="lobsConfirm" hidden></div>
@@ -1177,6 +1190,7 @@ function locSheet(id){
     ${body||'<div class="empty">Nothing here yet. Pick this location on a trick or a run and it will show up here.</div>'}
     <button class="btn ghost" id="lclose">Close</button>`,s=>{
     s.querySelector('#lclose').onclick=closeSheet;
+    const la=s.querySelector('#laddr');if(la)la.addEventListener('change',()=>{const v=la.value.trim();const cur=state.locations.find(x=>x.id===id)||l;const {id:_,...r}=cur;store.put('locations',id,{...r,address:v});const m=s.querySelector('#lmap');if(m){m.hidden=!v;m.href=mapUrl(v||l.name)}toast('Address saved')});
     bindSwatches(s,'data-lcol',c=>{const cur=state.locations.find(x=>x.id===id)||l;const {id:_,...r}=cur;store.put('locations',id,{...r,color:c})});
     let obs=[...obstaclesOf(id)];
     const saveObs=()=>{const cur=state.locations.find(x=>x.id===id)||l;const {id:_,...rest}=cur;store.put('locations',id,{...rest,obstacles:obs})};
@@ -1306,16 +1320,18 @@ function shoeSheet(id){
     if(x)s.querySelector('#sdel').onclick=e=>{if(!confirmDel){confirmDel=true;e.target.textContent='Tap again to delete';return}store.del('shoes',x.id);closeSheet();toast('Shoes deleted')};
   });
 }
-function sortedLocs(){const o=x=>typeof x.order==='number'?x.order:1e9;return state.locations.slice().sort((a,b)=>(o(a)-o(b))||String(a.name).localeCompare(String(b.name)))}
-function addLocSheet(after){
-  openSheet(`<h2>Add a location</h2>
-    <div class="field"><label class="lbl" for="newLoc">Skatepark or spot</label><input id="newLoc" placeholder="e.g. Local skatepark, school stairs" autocomplete="off"></div>
+function sortedLocs(){const o=x=>typeof x.order==='number'?x.order:1e9;return state.locations.slice().sort((a,b)=>(isStreet(a)-isStreet(b))||(o(a)-o(b))||String(a.name).localeCompare(String(b.name)))}
+function addLocSheet(after,kind){
+  const st=kind==='street';
+  openSheet(`<h2>${st?'Add a street spot':'Add a skatepark'}</h2>
+    <div class="field"><label class="lbl" for="newLoc">${st?'Name':'Skatepark'}</label><input id="newLoc" placeholder="${st?'e.g. Library stairs, Bank ledges':'e.g. Westside Skatepark'}" autocomplete="off"></div>
+    ${st?'<div class="field"><label class="lbl" for="newAddr">Address</label><input id="newAddr" placeholder="e.g. 1 King William St, Adelaide" autocomplete="street-address"></div>':''}
     <p class="err" id="newLocErr" hidden></p>
-    <div class="row"><button class="btn" id="addLoc">Add location</button><button class="btn ghost" id="addLocCancel">Cancel</button></div>`,s=>{
+    <div class="row"><button class="btn" id="addLoc">${st?'Add street spot':'Add skatepark'}</button><button class="btn ghost" id="addLocCancel">Cancel</button></div>`,s=>{
     const i=s.querySelector('#newLoc'),err=s.querySelector('#newLocErr');
     const go=()=>{const v=i.value.trim();if(!v){i.focus();return}
       if(state.locations.some(l=>String(l.name).toLowerCase()===v.toLowerCase())){err.textContent=`${v} is already on the list.`;err.hidden=false;return}
-      const id=uid();store.put('locations',id,{name:v,created:Date.now()});toast(`Added ${v}`);
+      const id=uid();const ad=s.querySelector('#newAddr');store.put('locations',id,{name:v,created:Date.now(),...(st?{kind:'street',address:ad?ad.value.trim():''}:{})});toast(`Added ${v}`);
       if(after)after(id);else{let n=0;const open=()=>{if(state.locations.some(l=>l.id===id))locSheet(id);else if(++n<40)setTimeout(open,50);else closeSheet()};open()}};
     s.querySelector('#addLoc').onclick=go;i.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
     i.addEventListener('input',()=>{err.hidden=true});
