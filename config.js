@@ -8,3 +8,7 @@ const firebaseConfig = {
   messagingSenderId: "1019602238814",
   appId: "1:1019602238814:web:02632968cf4767f3fde3cf"
 };
+
+/* Google Places key for street spot address lookup (optional).
+   Leave empty to type addresses by hand. */
+const placesKey = "";

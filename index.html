@@ -319,6 +319,11 @@ body.tabs .hsec>.sh>.handle{display:none}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .row .btn{flex:1}
 .note{font-size:14px;color:var(--muted)}
+.addrsug{display:flex;flex-direction:column;margin-top:6px;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.addrsug[hidden]{display:none}
+.addrsug button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:10px 12px;font-size:15px;font-weight:600;color:var(--ink)}
+.addrsug button span{display:block;font-size:13px;font-weight:400;color:var(--muted)}
+.addrsug .pbg{font-size:11px;color:var(--muted);text-align:right;padding:5px 10px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 24px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:600;z-index:40;font-size:15px}
 /* slim rows on the home page */
 .tview{margin-bottom:2px}
@@ -465,7 +470,7 @@ const obstaclesOf=id=>{const l=state.locations.find(x=>x.id===id);return Array.i
 const fullName=t=>t.stance&&t.stance!=='Regular'&&!t.name.toLowerCase().startsWith(t.stance.toLowerCase())?t.stance+' '+t.name.charAt(0).toLowerCase()+t.name.slice(1):t.name;
 
 let state={riders:{a:{name:'Skater 1'},b:{name:'Skater 2'}},tricks:[],goals:[],locations:[],runs:[],boards:[],shoes:[],runDefs:[],comps:[]};
-const APP_VERSION='17 Dec 2026 · street spots';
+const APP_VERSION='17 Dec 2026 · address lookup';
 let sheetOnClose=null;
 const GRIP='<svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="2" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="2" cy="14" r="1.6"/><circle cx="8" cy="14" r="1.6"/></g></svg>';
 const SECTIONS=[['goals','Goals'],['locations','Skateparks'],['streets','Street spots'],['tricks','Tricks'],['runs','Runs'],['comps','Competitions'],['decks','Decks'],['shoes','Shoes']];
@@ -1162,6 +1167,56 @@ document.addEventListener('click',e=>{
 document.getElementById('riders').addEventListener('dblclick',namesSheet);
 document.addEventListener('change',e=>{const c=e.target.closest('input[data-goal]');if(!c||c.closest('#sheetHost'))return;toggleTrickGoal(c.dataset.goal,c.checked)});
 
+/* Address lookup: Google Places autocomplete (Australia). Needs placesKey in config.js; without it the field is plain text. */
+const PLACES_KEY=(typeof placesKey!=='undefined'&&placesKey)||'';
+let placesLib=null;
+function loadPlaces(){
+  if(placesLib)return placesLib;
+  placesLib=new Promise((ok,bad)=>{
+    if(window.google&&google.maps&&google.maps.importLibrary)return ok();
+    window.__gmReady=()=>ok();
+    const sc=document.createElement('script');
+    sc.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(PLACES_KEY)+'&v=weekly&loading=async&region=AU&callback=__gmReady';
+    sc.async=true;sc.onerror=()=>bad(new Error('Maps script failed'));document.head.appendChild(sc);
+  }).then(()=>google.maps.importLibrary('places')).catch(e=>{placesLib=null;throw e});
+  return placesLib;
+}
+function addrAuto(input,onPick){
+  if(!PLACES_KEY||!input)return;
+  const box=document.createElement('div');box.className='addrsug';box.hidden=true;
+  (input.closest('.row')||input).insertAdjacentElement('afterend',box);
+  let token=null,timer=0,seq=0,list=[];
+  const hide=()=>{box.hidden=true;box.innerHTML=''};
+  const lookup=async()=>{
+    const q=input.value.trim(),my=++seq;
+    if(q.length<3){hide();return}
+    try{
+      const lib=await loadPlaces();
+      if(!token)token=new lib.AutocompleteSessionToken();
+      const {suggestions}=await lib.AutocompleteSuggestion.fetchAutocompleteSuggestions({input:q,sessionToken:token,includedRegionCodes:['au'],language:'en-AU'});
+      if(my!==seq)return;
+      list=(suggestions||[]).map(x=>x.placePrediction).filter(Boolean).slice(0,5);
+      if(!list.length){hide();return}
+      box.innerHTML=list.map((p,i)=>{const m=p.mainText?String(p.mainText):String(p.text),sec=p.secondaryText?String(p.secondaryText):'';
+        return `<button type="button" data-i="${i}">${esc(m)}${sec?`<span>${esc(sec)}</span>`:''}</button>`}).join('')+'<div class="pbg">Powered by Google</div>';
+      box.hidden=false;
+    }catch(e){console.warn('Address lookup unavailable',e);hide()}
+  };
+  input.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(lookup,250)});
+  input.addEventListener('keydown',e=>{if(e.key==='Escape')hide()});
+  input.addEventListener('blur',()=>setTimeout(hide,250));
+  box.addEventListener('pointerdown',e=>e.preventDefault());
+  box.addEventListener('click',async e=>{
+    const b=e.target.closest('button[data-i]');if(!b)return;
+    const p=list[+b.dataset.i];hide();if(!p)return;
+    try{
+      const place=p.toPlace();await place.fetchFields({fields:['formattedAddress','location']});
+      const a={address:place.formattedAddress||String(p.text),placeId:place.id||p.placeId||'',lat:place.location?place.location.lat():null,lng:place.location?place.location.lng():null};
+      input.value=a.address;token=null;onPick(a);
+    }catch(err){console.warn(err);input.value=String(p.text);token=null;onPick({address:String(p.text),placeId:p.placeId||'',lat:null,lng:null})}
+  });
+}
+const spotMapUrl=l=>{const q=l.address||l.name||'';return 'https://www.google.com/maps/search/?api=1&query='+(l.lat!=null&&!l.address?`${l.lat},${l.lng}`:encodeURIComponent(q))+(l.placeId?'&query_place_id='+encodeURIComponent(l.placeId):'')};
 function locSheet(id){
   const l=state.locations.find(x=>x.id===id);if(!l)return;
   const tricks=state.tricks.filter(t=>t.locId===id),runs=state.runs.filter(r=>r.locId===id);
@@ -1178,9 +1233,8 @@ function locSheet(id){
       ${rs.length?`<span class="lbl">Runs</span>`+rs.map(r=>{const sc=runScore(r);return `<button class="ltr" data-run="${esc(r.id)}"><span class="n">${esc(r.name||'Run')}<span class="m">${esc(fmtDT(r.at))}</span></span><span class="lbl" style="color:var(--ink)">${sc.land}/${sc.total} landed</span></button>`}).join(''):''}`;
   };
   const body=(ui.rider==='b'?['b','a']:['a','b']).map(part).join('');
-  const mapUrl=a=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(a);
   openSheet(`<h2>${esc(l.name)}</h2>
-    ${isStreet(l)?`<div class="field"><label class="lbl" for="laddr">Address</label><div class="row"><input id="laddr" value="${esc(l.address||'')}" placeholder="Add the street address" autocomplete="street-address" style="flex:1;min-width:0"><a class="btn ghost" id="lmap" href="${esc(mapUrl(l.address||l.name))}" target="_blank" rel="noopener" style="flex:none;text-decoration:none" ${l.address?'':'hidden'}>Map ›</a></div></div>`:''}
+    ${isStreet(l)?`<div class="field"><label class="lbl" for="laddr">Address</label><div class="row"><input id="laddr" value="${esc(l.address||'')}" placeholder="Start typing the address" autocomplete="off" style="flex:1;min-width:0"><a class="btn ghost" id="lmap" href="${esc(spotMapUrl(l))}" target="_blank" rel="noopener" style="flex:none;text-decoration:none" ${l.address?'':'hidden'}>Map ›</a></div></div>`:''}
     ${colourField(l.color,'data-lcol')}
     <div class="field"><div class="sh"><label class="lbl" for="lobsIn">Obstacles here</label><button class="linkbtn" id="lobsEdit" hidden>Edit</button></div><span class="note" id="lobsHint">Tap an obstacle to add tricks on it.</span><div class="lib" id="lobs"></div>
       <div class="confirmbox" id="lobsConfirm" hidden></div>
@@ -1190,7 +1244,12 @@ function locSheet(id){
     ${body||'<div class="empty">Nothing here yet. Pick this location on a trick or a run and it will show up here.</div>'}
     <button class="btn ghost" id="lclose">Close</button>`,s=>{
     s.querySelector('#lclose').onclick=closeSheet;
-    const la=s.querySelector('#laddr');if(la)la.addEventListener('change',()=>{const v=la.value.trim();const cur=state.locations.find(x=>x.id===id)||l;const {id:_,...r}=cur;store.put('locations',id,{...r,address:v});const m=s.querySelector('#lmap');if(m){m.hidden=!v;m.href=mapUrl(v||l.name)}toast('Address saved')});
+    const la=s.querySelector('#laddr');
+    if(la){let saved=l.address||'';
+      const saveAddr=a=>{const cur=state.locations.find(x=>x.id===id)||l;const {id:_,...r}=cur;const nx={...r,address:a.address,placeId:a.placeId||null,lat:a.lat??null,lng:a.lng??null};store.put('locations',id,nx);saved=a.address;
+        const m=s.querySelector('#lmap');if(m){m.hidden=!a.address;m.href=spotMapUrl(nx)}toast(a.placeId?'Address checked and saved':'Address saved')};
+      la.addEventListener('change',()=>{const v=la.value.trim();if(v===saved)return;saveAddr({address:v})});
+      addrAuto(la,saveAddr)}
     bindSwatches(s,'data-lcol',c=>{const cur=state.locations.find(x=>x.id===id)||l;const {id:_,...r}=cur;store.put('locations',id,{...r,color:c})});
     let obs=[...obstaclesOf(id)];
     const saveObs=()=>{const cur=state.locations.find(x=>x.id===id)||l;const {id:_,...rest}=cur;store.put('locations',id,{...rest,obstacles:obs})};
@@ -1325,13 +1384,14 @@ function addLocSheet(after,kind){
   const st=kind==='street';
   openSheet(`<h2>${st?'Add a street spot':'Add a skatepark'}</h2>
     <div class="field"><label class="lbl" for="newLoc">${st?'Name':'Skatepark'}</label><input id="newLoc" placeholder="${st?'e.g. Library stairs, Bank ledges':'e.g. Westside Skatepark'}" autocomplete="off"></div>
-    ${st?'<div class="field"><label class="lbl" for="newAddr">Address</label><input id="newAddr" placeholder="e.g. 1 King William St, Adelaide" autocomplete="street-address"></div>':''}
+    ${st?'<div class="field"><label class="lbl" for="newAddr">Address</label><input id="newAddr" placeholder="Start typing, e.g. 1 King William St" autocomplete="off"></div>':''}
     <p class="err" id="newLocErr" hidden></p>
     <div class="row"><button class="btn" id="addLoc">${st?'Add street spot':'Add skatepark'}</button><button class="btn ghost" id="addLocCancel">Cancel</button></div>`,s=>{
-    const i=s.querySelector('#newLoc'),err=s.querySelector('#newLocErr');
+    const i=s.querySelector('#newLoc'),err=s.querySelector('#newLocErr');let picked=null;
+    addrAuto(s.querySelector('#newAddr'),a=>{picked=a});
     const go=()=>{const v=i.value.trim();if(!v){i.focus();return}
       if(state.locations.some(l=>String(l.name).toLowerCase()===v.toLowerCase())){err.textContent=`${v} is already on the list.`;err.hidden=false;return}
-      const id=uid();const ad=s.querySelector('#newAddr');store.put('locations',id,{name:v,created:Date.now(),...(st?{kind:'street',address:ad?ad.value.trim():''}:{})});toast(`Added ${v}`);
+      const id=uid();const ad=s.querySelector('#newAddr');store.put('locations',id,{name:v,created:Date.now(),...(st?{kind:'street',address:ad?ad.value.trim():'',...(picked&&ad&&picked.address===ad.value.trim()?{placeId:picked.placeId||null,lat:picked.lat,lng:picked.lng}:{})}:{})});toast(`Added ${v}`);
       if(after)after(id);else{let n=0;const open=()=>{if(state.locations.some(l=>l.id===id))locSheet(id);else if(++n<40)setTimeout(open,50);else closeSheet()};open()}};
     s.querySelector('#addLoc').onclick=go;i.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
     i.addEventListener('input',()=>{err.hidden=true});
