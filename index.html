@@ -180,6 +180,16 @@ h2{font-family:var(--display);font-weight:400;font-size:20px;margin:0}
 .loc .ln{flex:1;min-width:0;font-weight:700;font-size:16px;overflow-wrap:anywhere;font-family:inherit}
 .loc.hiddenloc{opacity:.7;border-style:dashed}
 .loc .x.armed{color:var(--b);font-weight:700}
+.loc .lthumb{width:38px;height:38px;border-radius:9px;object-fit:cover;flex:none;display:block;margin-right:-4px}
+.lphotos{display:flex;gap:8px;overflow-x:auto;padding:2px 0 4px;-webkit-overflow-scrolling:touch}
+.lphotos button{flex:none;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;width:76px;height:76px;background:var(--bg)}
+.lphotos img{width:100%;height:100%;object-fit:cover;display:block}
+.pview{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
+.pview img{max-width:100%;max-height:78vh;border-radius:12px;object-fit:contain}
+.pview img.loading{filter:blur(8px)}
+.pview .row{width:100%;max-width:420px}
+.pview .note{color:#ddd}
+.pview .row .btn{background:#fff;color:#111;border:1px solid #fff;opacity:1}.pview .row .btn.danger{color:#c0392b}
 .locopen{border:0;background:none;padding:0;text-align:left;display:flex;flex-direction:column;gap:2px;color:var(--ink)}
 .locopen .lc{font-family:var(--label);font-weight:600;font-size:14px;color:var(--muted)}
 .lsk{display:flex;align-items:center;gap:10px;margin-top:6px}
@@ -470,7 +480,7 @@ const obstaclesOf=id=>{const l=state.locations.find(x=>x.id===id);return Array.i
 const fullName=t=>t.stance&&t.stance!=='Regular'&&!t.name.toLowerCase().startsWith(t.stance.toLowerCase())?t.stance+' '+t.name.charAt(0).toLowerCase()+t.name.slice(1):t.name;
 
 let state={riders:{a:{name:'Skater 1'},b:{name:'Skater 2'}},tricks:[],goals:[],locations:[],runs:[],boards:[],shoes:[],runDefs:[],comps:[]};
-const APP_VERSION='17 Dec 2026 · address lookup';
+const APP_VERSION='21 Dec 2026 · park photos + address';
 let sheetOnClose=null;
 const GRIP='<svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="2" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="2" cy="14" r="1.6"/><circle cx="8" cy="14" r="1.6"/></g></svg>';
 const SECTIONS=[['goals','Goals'],['locations','Skateparks'],['streets','Street spots'],['tricks','Tricks'],['runs','Runs'],['comps','Competitions'],['decks','Decks'],['shoes','Shoes']];
@@ -751,7 +761,7 @@ function render(){
 
   const locRow=l=>{const nt=state.tricks.filter(t=>t.locId===l.id).length,nr=state.runs.filter(r=>r.locId===l.id).length;const no=obstaclesOf(l.id).length;const armed=pendingLocDel===l.id;
     const counts=`${nt} trick${nt===1?'':'s'} · ${nr} run${nr===1?'':'s'} · ${no} obstacle${no===1?'':'s'} ›`;
-    return `<div class="loc ${l.hidden?'hiddenloc':''}${tintCls(l.color)}"${tintAttr(l.color)} ${l.hidden?'':`data-sortitem="loc" data-key="${esc(l.id)}"`}>${l.hidden?'':`<button class="handle" data-drag aria-label="Drag to move ${esc(l.name)}">${GRIP}</button>`}<button class="ln locopen" data-loc="${esc(l.id)}">${esc(l.name)}${isStreet(l)&&l.address?`<span class="lc">${esc(l.address)}</span>`:''}<span class="lc">${counts}</span></button>
+    return `<div class="loc ${l.hidden?'hiddenloc':''}${tintCls(l.color)}"${tintAttr(l.color)} ${l.hidden?'':`data-sortitem="loc" data-key="${esc(l.id)}"`}>${l.hidden?'':`<button class="handle" data-drag aria-label="Drag to move ${esc(l.name)}">${GRIP}</button>`}${(l.photos||[])[0]?`<img class="lthumb" src="${esc(l.photos[0].thumb)}" alt="">`:''}<button class="ln locopen" data-loc="${esc(l.id)}">${esc(l.name)}${l.address?`<span class="lc">${esc(l.address)}</span>`:''}<span class="lc">${counts}</span></button>
       <button class="x" data-lhide="${esc(l.id)}">${l.hidden?'Show':'Hide'}</button>${l.hidden?`<button class="x ${armed?'armed':''}" data-ldel="${esc(l.id)}">${armed?'Tap to delete':'Delete'}</button>`:''}</div>`};
   const placeList=(list,o)=>{const vis=list.filter(l=>!l.hidden),hid=list.filter(l=>l.hidden);
     $(o.count).textContent=list.length?`${vis.length} ${vis.length===1?o.one:o.many}${hid.length?` · ${hid.length} hidden`:''}`:'';
@@ -1217,6 +1227,23 @@ function addrAuto(input,onPick){
   });
 }
 const spotMapUrl=l=>{const q=l.address||l.name||'';return 'https://www.google.com/maps/search/?api=1&query='+(l.lat!=null&&!l.address?`${l.lat},${l.lng}`:encodeURIComponent(q))+(l.placeId?'&query_place_id='+encodeURIComponent(l.placeId):'')};
+const LOC_PHOTO_MEM={};
+function viewLocPhoto(locId,pid,after){
+  const l=state.locations.find(x=>x.id===locId);if(!l)return;const p=(l.photos||[]).find(x=>x.id===pid);if(!p)return;
+  const v=document.createElement('div');v.className='pview';v.setAttribute('role','dialog');v.setAttribute('aria-label','Photo');
+  v.innerHTML=`<img class="loading" src="${esc(p.thumb)}" alt="Photo of ${esc(l.name)}"><div class="row"><button class="btn ghost" data-pv="close">Close</button><button class="btn danger" data-pv="del" style="margin:0">Delete photo</button></div>`;
+  document.body.appendChild(v);const img=v.querySelector('img');
+  const show=src=>{if(src){img.src=src}img.classList.remove('loading')};
+  if(LOC_PHOTO_MEM[pid])show(LOC_PHOTO_MEM[pid]);
+  else if(store.db)store.db.doc('trickPhotos/locph_'+pid).get().then(d=>show(d.exists?d.data().photo:'')).catch(()=>show(''));else show('');
+  let armed=false;const close=()=>{v.remove();document.removeEventListener('keydown',esc_)};const esc_=e=>{if(e.key==='Escape')close()};document.addEventListener('keydown',esc_);
+  v.onclick=e=>{const b=e.target.closest('[data-pv]');if(!b){if(e.target===v)close();return}
+    if(b.dataset.pv==='close')return close();
+    if(!armed){armed=true;b.textContent='Tap again to delete';return}
+    const cur=state.locations.find(x=>x.id===locId);if(cur){const {id:_,...r}=cur;store.put('locations',locId,{...r,photos:(cur.photos||[]).filter(x=>x.id!==pid)})}
+    if(store.db)store.db.doc('trickPhotos/locph_'+pid).delete().catch(()=>{});delete LOC_PHOTO_MEM[pid];
+    close();toast('Photo deleted');setTimeout(()=>after&&after(),60)};
+}
 function locSheet(id){
   const l=state.locations.find(x=>x.id===id);if(!l)return;
   const tricks=state.tricks.filter(t=>t.locId===id),runs=state.runs.filter(r=>r.locId===id);
@@ -1234,7 +1261,9 @@ function locSheet(id){
   };
   const body=(ui.rider==='b'?['b','a']:['a','b']).map(part).join('');
   openSheet(`<h2>${esc(l.name)}</h2>
-    ${isStreet(l)?`<div class="field"><label class="lbl" for="laddr">Address</label><div class="row"><input id="laddr" value="${esc(l.address||'')}" placeholder="Start typing the address" autocomplete="off" style="flex:1;min-width:0"><a class="btn ghost" id="lmap" href="${esc(spotMapUrl(l))}" target="_blank" rel="noopener" style="flex:none;text-decoration:none" ${l.address?'':'hidden'}>Map ›</a></div></div>`:''}
+    <div class="field"><span class="lbl">Photos</span><div class="lphotos" id="lph"></div>
+      <div class="row"><label class="btn ghost filebtn" for="lpf">Add photos</label><input id="lpf" type="file" accept="image/*" multiple hidden></div></div>
+    ${true?`<div class="field"><label class="lbl" for="laddr">Address</label><div class="row"><input id="laddr" value="${esc(l.address||'')}" placeholder="Start typing the address" autocomplete="off" style="flex:1;min-width:0"><a class="btn ghost" id="lmap" href="${esc(spotMapUrl(l))}" target="_blank" rel="noopener" style="flex:none;text-decoration:none" ${l.address?'':'hidden'}>Map ›</a></div></div>`:''}
     ${colourField(l.color,'data-lcol')}
     <div class="field"><div class="sh"><label class="lbl" for="lobsIn">Obstacles here</label><button class="linkbtn" id="lobsEdit" hidden>Edit</button></div><span class="note" id="lobsHint">Tap an obstacle to add tricks on it.</span><div class="lib" id="lobs"></div>
       <div class="confirmbox" id="lobsConfirm" hidden></div>
@@ -1250,6 +1279,18 @@ function locSheet(id){
         const m=s.querySelector('#lmap');if(m){m.hidden=!a.address;m.href=spotMapUrl(nx)}toast(a.placeId?'Address checked and saved':'Address saved')};
       la.addEventListener('change',()=>{const v=la.value.trim();if(v===saved)return;saveAddr({address:v})});
       addrAuto(la,saveAddr)}
+    const drawLph=()=>{const cur=state.locations.find(x=>x.id===id)||l,ps=cur.photos||[];
+      s.querySelector('#lph').innerHTML=ps.length?ps.map(p=>`<button data-lp="${esc(p.id)}" aria-label="Open photo"><img src="${esc(p.thumb)}" alt=""></button>`).join(''):'<span class="note">No photos yet. Add the park, the obstacles, the boys skating it.</span>'};
+    drawLph();
+    s.querySelector('#lph').onclick=e=>{const b=e.target.closest('[data-lp]');if(b)viewLocPhoto(id,b.dataset.lp,drawLph)};
+    s.querySelector('#lpf').addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length)return;
+      toast(fs.length>1?`Adding ${fs.length} photos…`:'Adding photo…');const add=[];
+      for(const f of fs){try{const full=await shrinkImg(f,1200,false,0.74),thumb=await shrinkImg(f,200,true,0.7),pid=uid();
+        if(store.db)await store.db.doc('trickPhotos/locph_'+pid).set({photo:full,locId:id,kind:'location'});else LOC_PHOTO_MEM[pid]=full;
+        add.push({id:pid,thumb,created:Date.now()})}catch(err){if(err&&err.message==='bad')toast('A photo couldn’t be opened. Try a different one.');else saveErr(err)}}
+      if(!add.length)return;
+      const cur=state.locations.find(x=>x.id===id)||l;const {id:_,...r}=cur;store.put('locations',id,{...r,photos:[...(cur.photos||[]),...add]});
+      toast(add.length>1?`${add.length} photos added`:'Photo added');setTimeout(drawLph,60)});
     bindSwatches(s,'data-lcol',c=>{const cur=state.locations.find(x=>x.id===id)||l;const {id:_,...r}=cur;store.put('locations',id,{...r,color:c})});
     let obs=[...obstaclesOf(id)];
     const saveObs=()=>{const cur=state.locations.find(x=>x.id===id)||l;const {id:_,...rest}=cur;store.put('locations',id,{...rest,obstacles:obs})};
@@ -1384,14 +1425,14 @@ function addLocSheet(after,kind){
   const st=kind==='street';
   openSheet(`<h2>${st?'Add a street spot':'Add a skatepark'}</h2>
     <div class="field"><label class="lbl" for="newLoc">${st?'Name':'Skatepark'}</label><input id="newLoc" placeholder="${st?'e.g. Library stairs, Bank ledges':'e.g. Westside Skatepark'}" autocomplete="off"></div>
-    ${st?'<div class="field"><label class="lbl" for="newAddr">Address</label><input id="newAddr" placeholder="Start typing, e.g. 1 King William St" autocomplete="off"></div>':''}
+    ${true?'<div class="field"><label class="lbl" for="newAddr">Address <span class="note">(optional)</span></label><input id="newAddr" placeholder="Start typing, e.g. 1 King William St" autocomplete="off"></div>':''}
     <p class="err" id="newLocErr" hidden></p>
     <div class="row"><button class="btn" id="addLoc">${st?'Add street spot':'Add skatepark'}</button><button class="btn ghost" id="addLocCancel">Cancel</button></div>`,s=>{
     const i=s.querySelector('#newLoc'),err=s.querySelector('#newLocErr');let picked=null;
     addrAuto(s.querySelector('#newAddr'),a=>{picked=a});
     const go=()=>{const v=i.value.trim();if(!v){i.focus();return}
       if(state.locations.some(l=>String(l.name).toLowerCase()===v.toLowerCase())){err.textContent=`${v} is already on the list.`;err.hidden=false;return}
-      const id=uid();const ad=s.querySelector('#newAddr');store.put('locations',id,{name:v,created:Date.now(),...(st?{kind:'street',address:ad?ad.value.trim():'',...(picked&&ad&&picked.address===ad.value.trim()?{placeId:picked.placeId||null,lat:picked.lat,lng:picked.lng}:{})}:{})});toast(`Added ${v}`);
+      const id=uid();const ad=s.querySelector('#newAddr');store.put('locations',id,{name:v,created:Date.now(),...(st?{kind:'street'}:{}),address:ad?ad.value.trim():'',...(picked&&ad&&picked.address===ad.value.trim()?{placeId:picked.placeId||null,lat:picked.lat,lng:picked.lng}:{})});toast(`Added ${v}`);
       if(after)after(id);else{let n=0;const open=()=>{if(state.locations.some(l=>l.id===id))locSheet(id);else if(++n<40)setTimeout(open,50);else closeSheet()};open()}};
     s.querySelector('#addLoc').onclick=go;i.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
     i.addEventListener('input',()=>{err.hidden=true});
@@ -1401,7 +1442,7 @@ function addLocSheet(after,kind){
 }
 function delLoc(id){
   if(pendingLocDel!==id){pendingLocDel=id;render();clearTimeout(delLoc.t);delLoc.t=setTimeout(()=>{pendingLocDel=null;render()},4000);return}
-  pendingLocDel=null;store.del('locations',id);toast('Location deleted');
+  pendingLocDel=null;const dl=state.locations.find(x=>x.id===id);if(dl&&store.db)(dl.photos||[]).forEach(p=>store.db.doc('trickPhotos/locph_'+p.id).delete().catch(()=>{}));store.del('locations',id);toast('Location deleted');
 }
 
 /* ---------- runs ---------- */
