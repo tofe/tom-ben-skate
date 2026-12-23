@@ -180,6 +180,7 @@ h2{font-family:var(--display);font-weight:400;font-size:20px;margin:0}
 .loc .ln{flex:1;min-width:0;font-weight:700;font-size:16px;overflow-wrap:anywhere;font-family:inherit}
 .loc.hiddenloc{opacity:.7;border-style:dashed}
 .loc .x.armed{color:var(--b);font-weight:700}
+.vid{flex:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);text-decoration:none;font-size:12px;padding-left:2px}
 .loc .lthumb{width:38px;height:38px;border-radius:9px;object-fit:cover;flex:none;display:block;margin-right:-4px}
 .lphotos{display:flex;gap:8px;overflow-x:auto;padding:2px 0 4px;-webkit-overflow-scrolling:touch}
 .lphotos button{flex:none;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;width:76px;height:76px;background:var(--bg)}
@@ -480,7 +481,7 @@ const obstaclesOf=id=>{const l=state.locations.find(x=>x.id===id);return Array.i
 const fullName=t=>t.stance&&t.stance!=='Regular'&&!t.name.toLowerCase().startsWith(t.stance.toLowerCase())?t.stance+' '+t.name.charAt(0).toLowerCase()+t.name.slice(1):t.name;
 
 let state={riders:{a:{name:'Skater 1'},b:{name:'Skater 2'}},tricks:[],goals:[],locations:[],runs:[],boards:[],shoes:[],runDefs:[],comps:[]};
-const APP_VERSION='21 Dec 2026 · park photos + address';
+const APP_VERSION='23 Dec 2026 · trick video links';
 let sheetOnClose=null;
 const GRIP='<svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="2" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="2" cy="14" r="1.6"/><circle cx="8" cy="14" r="1.6"/></g></svg>';
 const SECTIONS=[['goals','Goals'],['locations','Skateparks'],['streets','Street spots'],['tricks','Tricks'],['runs','Runs'],['comps','Competitions'],['decks','Decks'],['shoes','Shoes']];
@@ -783,6 +784,7 @@ function trickRow(t){
     ${t.thumb?`<img class="tthumb" src="${esc(t.thumb)}" alt="">`:''}
     <span class="pips" data-s="${esc(t.status)}" aria-label="${STATUSES[i].label}">${[0,1,2,3].map(n=>`<i class="${n<=i?'on':''}"></i>`).join('')}</span>
     <button class="t" data-edit="${t.id}" style="border:0;background:none;padding:0;text-align:left"><div class="tn">${esc(fullName(t))}</div>${meta||t.notes?`<div class="tm">${esc(meta)}${t.notes?(meta?' · ':'')+esc(t.notes):''}</div>`:''}${placed(t)?'':'<div class="tm needs">Needs a location and obstacle</div>'}</button>
+    ${safeUrl(t.video)?`<a class="vid" href="${esc(safeUrl(t.video))}" target="_blank" rel="noopener" aria-label="Watch ${esc(fullName(t))} video" title="Watch video">▶</a>`:''}
     <label class="gbox" title="Make this a goal"><input type="checkbox" data-goal="${esc(t.id)}" ${goalFor(t.id)?'checked':''}><span>Goal</span></label>
     ${next?`<button class="go" data-up="${t.id}">${next.k==='landed'?'Landed!':next.k==='locked'?'Lock in':'Start'}</button>`:''}
   </div>`;
@@ -957,6 +959,8 @@ function addTrick(name,cat,locId,obstacle,rider){
   toast(`Added ${name} on ${obstacle}`);
 }
 
+function safeUrl(v){v=String(v||'').trim();if(!v)return'';if(!/^[a-z][a-z0-9+.-]*:/i.test(v))v='https://'+v;
+  try{const u=new URL(v);return (u.protocol==='https:'||u.protocol==='http:')&&u.hostname.includes('.')?u.href:''}catch(e){return''}}
 function editTrick(id){
   const t=state.tricks.find(x=>x.id===id);if(!t)return;
   let st=t.status,confirmDel=false,where=null,tcol=okColour(t.color);
@@ -970,6 +974,7 @@ function editTrick(id){
     <div id="twhere"></div>
     ${colourField(tcol,'data-tcol')}
     <div class="field"><label class="lbl" for="tland">First landed</label><input id="tland" type="date" value="${esc(t.landedAt||'')}"></div>
+    <div class="field"><label class="lbl" for="tvid">Video link</label><div class="row"><input id="tvid" type="url" inputmode="url" value="${esc(t.video||'')}" placeholder="Paste a YouTube, Instagram or Google Photos link" autocomplete="off" style="flex:1;min-width:0">${safeUrl(t.video)?`<a class="btn ghost" href="${esc(safeUrl(t.video))}" target="_blank" rel="noopener" style="flex:none;text-decoration:none">Watch ›</a>`:''}</div></div>
     <div class="field"><label class="lbl" for="tnotes">Notes</label><textarea id="tnotes" placeholder="Where, how it felt, what to fix next">${esc(t.notes||'')}</textarea></div>
     <div class="row"><button class="btn" id="save">Save</button><button class="btn ghost" id="cancel">Cancel</button></div>
     <button class="btn danger" id="del">Delete trick</button>`,s=>{
@@ -987,11 +992,13 @@ function editTrick(id){
     bindSwatches(s,'data-tcol',c=>{tcol=c});
     s.querySelector('#cancel').onclick=closeSheet;
     s.querySelector('#save').onclick=()=>{
+      const vraw=s.querySelector('#tvid').value.trim(),video=vraw?safeUrl(vraw):'';
+      if(vraw&&!video){toast('That video link doesn’t look right. Copy the share link and paste it again.');s.querySelector('#tvid').focus();return}
       const w=where.get();if(!w.locId||!w.obstacle){toast('Pick a location and an obstacle');s.querySelector('#twhere').scrollIntoView({block:'center'});return}
       const {id:_,spots:_s,locIds:_l,...rest}=t;
       if(ph.changed&&store.db){if(ph.full)store.db.doc('trickPhotos/'+t.id).set({photo:ph.full,rider:t.rider}).catch(saveErr);else store.db.doc('trickPhotos/'+t.id).delete().catch(()=>{})}
       rest.thumb=ph.changed?ph.thumb:(t.thumb||'');
-      store.put('tricks',t.id,{...rest,name:s.querySelector('#tname').value.trim()||fullName(t),cat:s.querySelector('#tcat').value,stance:'',locId:w.locId,obstacle:w.obstacle,color:tcol,status:st,landedAt:s.querySelector('#tland').value||'',notes:s.querySelector('#tnotes').value.trim(),updated:Date.now()});
+      store.put('tricks',t.id,{...rest,name:s.querySelector('#tname').value.trim()||fullName(t),cat:s.querySelector('#tcat').value,stance:'',locId:w.locId,obstacle:w.obstacle,color:tcol,status:st,landedAt:s.querySelector('#tland').value||'',notes:s.querySelector('#tnotes').value.trim(),video,updated:Date.now()});
       const wantGoal=s.querySelector('#tgoal').checked,g=goalFor(t.id),land=s.querySelector('#tland').value;
       if(wantGoal&&!g){const done=false;const nt={...t,name:s.querySelector('#tname').value.trim()||fullName(t),stance:'',locId:w.locId,obstacle:w.obstacle};
         store.put('goals',uid(),{rider:t.rider,trickId:t.id,text:goalText(nt),done,doneAt:done?(land||today()):'',due:'',created:Date.now()});toast('Added to goals')}
