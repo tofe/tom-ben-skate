@@ -485,7 +485,7 @@ const obstaclesOf=id=>{const l=state.locations.find(x=>x.id===id);return Array.i
 const fullName=t=>t.stance&&t.stance!=='Regular'&&!t.name.toLowerCase().startsWith(t.stance.toLowerCase())?t.stance+' '+t.name.charAt(0).toLowerCase()+t.name.slice(1):t.name;
 
 let state={riders:{a:{name:'Skater 1'},b:{name:'Skater 2'}},tricks:[],goals:[],locations:[],runs:[],boards:[],shoes:[],runDefs:[],comps:[]};
-const APP_VERSION='23 Dec 2026 · drag to order runs';
+const APP_VERSION='23 Dec 2026 · colour any run';
 let sheetOnClose=null;
 const GRIP='<svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="2" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="2" cy="14" r="1.6"/><circle cx="8" cy="14" r="1.6"/></g></svg>';
 const SECTIONS=[['goals','Goals'],['locations','Skateparks'],['streets','Street spots'],['tricks','Tricks'],['runs','Runs'],['comps','Competitions'],['decks','Decks'],['shoes','Shoes']];
@@ -1514,18 +1514,28 @@ function runGroupSheet(id){
   openSheet(`<h2>${esc(def?.name||latest.name||'Run')}</h2>
     <p class="note" style="margin:0">${[locName(def?def.locId:latest.locId),`${tries.length} tries`,`${nNow} tricks`].filter(Boolean).map(esc).join(' · ')}</p>
     <div class="strip"><div class="stat"><span class="lbl">Best</span><b>${best}</b></div><div class="stat"><span class="lbl">Average</span><b>${avg.toFixed(1)}</b></div><div class="stat"><span class="lbl">Latest</span><b>${tot[0].land}<small>/${tot[0].total}</small></b></div></div>
+    ${colourField(def?.color,'data-gcol')}
     <span class="lbl">Each trick across every try</span>
     <div class="rgwrap"><table class="rgt"><thead><tr><th scope="col">Trick</th>${chron.map((t,j)=>`<th scope="col" title="${esc(fmtDT(t.at))}">${j+1}<small>${esc(dShort(t.at))}</small></th>`).join('')}<th scope="col">Landed</th></tr></thead>
       <tbody>${stats.map(({it,res,land,tried})=>`<tr class="${it.gone?'gone':''}"><th scope="row">${esc(it.name)}${it.obstacle||it.gone?`<small>${[it.obstacle,it.gone?'no longer in run':''].filter(Boolean).map(esc).join(' · ')}</small>`:''}</th>${res.map(x=>`<td><span class="cell ${x}" aria-label="${x==='land'?'Landed':x==='miss'?'Missed':x==='none'?'Not in run then':'Not tried'}">${x==='land'?'✓':x==='miss'?'✕':x==='none'?'–':'·'}</span></td>`).join('')}<td class="pct">${land}/${tried||0}</td></tr>`).join('')}</tbody></table></div>
     <span class="lbl">Tries</span>
     <div class="group">${tries.map((t,j)=>{const sc=runScore(t);return `<button class="ltr" data-try="${esc(t.id)}"><span class="n">Try ${tries.length-j}<span class="m">${esc([fmtDT(t.at),compLabel(t)].filter(Boolean).join(' · '))}</span><span class="marks" aria-hidden="true">${(t.items||[]).map(i=>`<i class="${esc(i.res||'')}"></i>`).join('')}</span></span><span class="lbl" style="color:var(--ink)">${sc.land}/${sc.total}</span></button>`}).join('')}</div>
-    <div class="row"><button class="btn" id="gnew">Start a new try</button><button class="btn ghost" id="gedit">Edit tricks</button></div>
+    <div class="row"><button class="btn" id="gnew">Start a new try</button><button class="btn ghost" id="gedit">Edit run</button></div>
     <button class="btn ghost" id="gclose">Close</button>`,s=>{
     s.querySelector('#gclose').onclick=closeSheet;
     s.querySelector('#gedit').onclick=()=>defSheet(latest,back);
+    bindSwatches(s,'data-gcol',c=>setRunColour(latest,c));
     s.querySelector('#gnew').onclick=()=>newTryFrom(latest,back);
     s.addEventListener('click',e=>{const b=e.target.closest('[data-try]');if(b)runSheet(b.dataset.try,null,back)});
   });
+}
+function setRunColour(run,c){
+  // works for any run: makes its shared run definition if it never had one
+  const def=defOf(run),defId=run.defId||def?.id||('def-'+run.id);
+  const base=def?(({id:_,...r})=>r)(def):{rider:run.rider,name:run.name||'Run',locId:run.locId||'',items:stripItems(run.items),created:Date.now()};
+  store.put('runDefs',defId,{...base,color:c,updated:Date.now()});
+  if(!run.defId)groupOf(run.id).forEach(t=>{if(!t.defId){const {id:tid,...r}=t;store.put('runs',tid,{...r,defId})}});
+  return defId;
 }
 function defSheet(latest,back){
   let def=defOf(latest);
@@ -1732,7 +1742,7 @@ function runSheet(id,initial,back){
   openSheet(`<h2>Run</h2>
     ${comp?`<div class="compnote"><span><b>${esc(comp.name)}</b>${round?' · '+esc(round.name):''}</span><div class="field" style="flex:none;width:130px"><label class="lbl" for="rcs">Judges' score</label><input id="rcs" inputmode="decimal" value="${esc(d.compScore||'')}" placeholder="e.g. 72.5" autocomplete="off"></div></div>`:''}
     <div class="field"><label class="lbl" for="rname">Name</label><input id="rname" value="${esc(d.name)}"></div>
-    ${d.defId?colourField(defOf(d)?.color,'data-rcol'):''}
+    ${colourField(defOf(d)?.color,'data-rcol')}
     <div class="row"><div class="field" style="flex:1;min-width:150px"><label class="lbl" for="rat">Date & time</label><input id="rat" type="datetime-local" value="${esc(d.at)}"></div>
       <div class="field" style="flex:1;min-width:150px"><label class="lbl" for="rloc">Location</label><select id="rloc"><option value="">No location</option>${sortedLocs().map(l=>`<option value="${esc(l.id)}" ${l.id===d.locId?'selected':''}>${esc(l.name)}</option>`).join('')}</select></div></div>
     <div class="sh"><span class="lbl">Tricks in this run</span><span class="lbl" id="rscore"></span></div>
@@ -1767,7 +1777,7 @@ function runSheet(id,initial,back){
       d.items.push({tid:t.id,name:fullName(t),res:'',obstacle:t.locId===d.locId&&t.obstacle?t.obstacle:''});draw();saveS()};
     s.querySelector('#ritems').addEventListener('change',e=>{const el=e.target.closest('select.robs');if(!el)return;const it=d.items[+el.dataset.oi];if(it){it.obstacle=el.value;saveS()}});
     s.querySelector('#rname').addEventListener('input',e=>{d.name=e.target.value;saveS()});
-    bindSwatches(s,'data-rcol',c=>{const def=state.runDefs.find(x=>x.id===d.defId);const base=def?(({id:_,...r})=>r)(def):{rider:d.rider,name:d.name,locId:d.locId,items:stripItems(d.items),created:Date.now()};store.put('runDefs',d.defId,{...base,color:c,updated:Date.now()})});
+    bindSwatches(s,'data-rcol',c=>{if(!d.defId){d.defId=setRunColour({...d,id},c)}else{const def=state.runDefs.find(x=>x.id===d.defId);const base=def?(({id:_,...r})=>r)(def):{rider:d.rider,name:d.name,locId:d.locId,items:stripItems(d.items),created:Date.now()};store.put('runDefs',d.defId,{...base,color:c,updated:Date.now()})}});
     const rcs=s.querySelector('#rcs');if(rcs)rcs.addEventListener('input',e=>{d.compScore=e.target.value.trim();save()});
     s.querySelector('#rat').addEventListener('change',e=>{d.at=e.target.value;save()});
     s.querySelector('#rloc').addEventListener('change',e=>{d.locId=e.target.value;const ok=obstaclesOf(d.locId);d.items.forEach(it=>{if(it.obstacle&&!ok.includes(it.obstacle))it.obstacle=''});draw();saveS()});
