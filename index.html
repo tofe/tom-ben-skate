@@ -243,6 +243,10 @@ h2{font-family:var(--display);font-weight:400;font-size:20px;margin:0}
 .ltr .m{display:block;font-weight:400;font-size:14px;color:var(--muted)}
 
 .runrow{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;text-align:left;width:100%}
+.runwrap{position:relative}
+#runs .runwrap>.handle{position:absolute;left:6px;top:50%;transform:translateY(-50%);z-index:1;margin:0}
+#runs .runwrap>.runrow{padding-left:38px}
+.runwrap.dragging{z-index:25}
 .runrow .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 .runrow .tn{font-weight:700;font-size:17px;overflow-wrap:anywhere}
 .runrow .tm{font-size:14px;color:var(--muted)}
@@ -481,7 +485,7 @@ const obstaclesOf=id=>{const l=state.locations.find(x=>x.id===id);return Array.i
 const fullName=t=>t.stance&&t.stance!=='Regular'&&!t.name.toLowerCase().startsWith(t.stance.toLowerCase())?t.stance+' '+t.name.charAt(0).toLowerCase()+t.name.slice(1):t.name;
 
 let state={riders:{a:{name:'Skater 1'},b:{name:'Skater 2'}},tricks:[],goals:[],locations:[],runs:[],boards:[],shoes:[],runDefs:[],comps:[]};
-const APP_VERSION='23 Dec 2026 · trick video links';
+const APP_VERSION='23 Dec 2026 · drag to order runs';
 let sheetOnClose=null;
 const GRIP='<svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="2" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="2" cy="14" r="1.6"/><circle cx="8" cy="14" r="1.6"/></g></svg>';
 const SECTIONS=[['goals','Goals'],['locations','Skateparks'],['streets','Street spots'],['tricks','Tricks'],['runs','Runs'],['comps','Competitions'],['decks','Decks'],['shoes','Shoes']];
@@ -630,7 +634,7 @@ async function importData(file){
 }
 
 /* ---------- render ---------- */
-let drag=null,renderWaiting=false;
+let drag=null,renderWaiting=false,lastRunKeys=[];
 /* ---------- tabs view (switch back to the single page any time) ---------- */
 const TAB_SECTIONS={home:['goals'],tricks:['tricks'],runs:['runs'],comps:['comps'],more:['locations','streets','decks','shoes']};
 function applyView(){
@@ -721,10 +725,13 @@ function render(){
   }
 
   const runs=state.runs.filter(r=>r.rider===R).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
-  const groups=runGroups(R);
+  const ro=g=>{const d=defOf(g[0]);return d&&typeof d.order==='number'?d.order:null};
+  const groups=runGroups(R).map((g,i)=>({g,i,o:ro(g)})).sort((a,b)=>(a.o===null)-(b.o===null)||(a.o===null?a.i-b.i:a.o-b.o)).map(x=>x.g);
+  lastRunKeys=groups.map(g=>defOf(g[0])?.id).filter(Boolean);
+  const runItem=g=>{const d=defOf(g[0]);const row=runGroupRow(g);return d?`<div class="runwrap" data-sortitem="run" data-key="${esc(d.id)}"><button class="handle" data-drag aria-label="Drag to move ${esc(d.name||'run')}">${GRIP}</button>${row}</div>`:row};
   $('#runCount').textContent=groups.length?`${groups.length} run${groups.length===1?'':'s'} · ${runs.length} tr${runs.length===1?'y':'ies'}`:'';
   const showG=ui.allRuns?groups:groups.slice(0,3);
-  $('#runs').innerHTML=runs.length?showG.map(runGroupRow).join('')+`<div class="row"><button class="btn ghost" data-act="new-run" style="flex:1">+ New run</button>${groups.length>3?`<button class="btn ghost" data-act="toggle-runs" style="flex:1">${ui.allRuns?'Show fewer':`Show all ${groups.length}`}</button>`:''}</div>`:`<div class="empty">No runs yet for ${name}.<br>Build a run from their tricks, then tick each one landed or missed.<br><button class="btn" data-act="new-run">Start a run</button></div>`;
+  $('#runs').innerHTML=runs.length?showG.map(runItem).join('')+`<div class="row"><button class="btn ghost" data-act="new-run" style="flex:1">+ New run</button>${groups.length>3?`<button class="btn ghost" data-act="toggle-runs" style="flex:1">${ui.allRuns?'Show fewer':`Show all ${groups.length}`}</button>`:''}</div>`:`<div class="empty">No runs yet for ${name}.<br>Build a run from their tricks, then tick each one landed or missed.<br><button class="btn" data-act="new-run">Start a run</button></div>`;
 
   const comps=state.comps.filter(c=>!compHasAnyone(c)||compHas(c,R)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
   $('#compCount').textContent=comps.length?`${comps.length} comp${comps.length===1?'':'s'}`:'';
@@ -1815,7 +1822,8 @@ function dragEnd(){
   if(group==='sec'){document.getElementById('app').classList.remove('arranging');item.scrollIntoView({block:'start'})}
   if(after.join()!==before.join()){
     if(group==='sec'){setLayout(after,true);toast('Home page arranged')}
-    else{const coll=group==='loc'?'locations':'goals';
+    else{const coll=group==='loc'?'locations':group==='run'?'runDefs':'goals';
+      if(group==='run')after.push(...lastRunKeys.filter(k=>!after.includes(k)));
       after.forEach((k,i)=>{const x=state[coll].find(y=>y.id===k);if(x&&x.order!==i){const {id,...r}=x;x.order=i;store.put(coll,id,{...r,order:i})}})}
   }
   if(renderWaiting||group!=='sec'){renderWaiting=false;render()}
